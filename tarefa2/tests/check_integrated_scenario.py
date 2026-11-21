@@ -135,6 +135,14 @@ def check():
         assert received[node] and historical[node], 'Satellite did not receive live/history traffic'
     assert event_counts['subscription_sync'] > 0
     assert sum(historical.values()) > 0
+    metrics = json.loads(Path('.cache/pubsub-metrics.json').read_text(encoding='utf-8'))
+    assert metrics['deliveries'] == event_counts['publication_received'], 'Metric receipt count differs from application'
+    assert metrics['publications'] >= len(histories[0]), 'Published attempts missing from metrics'
+    assert 0 <= metrics['mdr_percent'] <= 100
+    assert 0 <= metrics['out_of_order_percent'] <= 100
+    assert metrics['latency_seconds']['count'] == metrics['deliveries']
+    assert metrics['recovery_seconds']['count'] > 0, 'No observed recovery samples'
+    assert metrics['unresolved_outages'] == 0, 'Unresolved delivery path recovery'
     assert any(e['event'] == 'publication_received' and e['is_push'] for e in observer.events)
 
     traffic = {key: asdict(value) for key, value in sorted(stats._MESSAGES.items())}

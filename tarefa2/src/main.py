@@ -12,6 +12,8 @@ Run with:
 import logging
 import argparse
 import random
+from utils.metrics.pubsub import PubSubMetrics, collecting
+from src.pubsub.metrics_observer import RecoveryObserver
 from src.pubsub.radio import PubSubCommunicationHandler
 from utils.common.config import REAL_TIME 
 
@@ -199,16 +201,23 @@ def main() -> None:
     builder.add_handler(TimerHandler())
     builder.add_handler(MobilityHandler())
     medium = CommunicationMedium(transmission_range=COMM_RANGE)
-    builder.add_handler(PubSubCommunicationHandler(medium, failure_candidates=failure_candidates)
-                        if args.pubsub else CommunicationHandler(medium))
+    radio = (PubSubCommunicationHandler(medium, failure_candidates=failure_candidates)
+             if args.pubsub else CommunicationHandler(medium))
+    builder.add_handler(radio)
+    metrics = PubSubMetrics() if args.pubsub else None
+    if metrics is not None:
+        builder.add_handler(RecoveryObserver(radio, metrics))
     if viz:
         builder.add_handler(VisualizationHandler(viz_config))
 
     # ── Run ────────────────────────────────────────────────────────────────
-    simulation = builder.build()
-    # GrADyS-SIM installs its formatter and resets the root level during build.
-    configure_logging(LOG_LEVEL)
-    simulation.start_simulation()
+    with collecting(metrics):
+        simulation = builder.build()
+        # GrADyS-SIM installs its formatter and resets the root level during build.
+        configure_logging(LOG_LEVEL)
+        simulation.start_simulation()
+    if metrics is not None:
+        metrics.report()
 
     logging.info("Simulation complete.")
 

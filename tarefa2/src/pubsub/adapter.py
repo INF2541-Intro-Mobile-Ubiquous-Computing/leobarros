@@ -7,6 +7,7 @@ from src.pubsub.models import (
 )
 from src.pubsub.subscription_store import matches
 from src.pubsub.events import pubsub_event
+from utils.metrics.pubsub import observe
 
 
 class PubSubAdapterMixin:
@@ -41,6 +42,7 @@ class PubSubAdapterMixin:
         node = self.provider.get_id()
         subscription = Subscription(node, topic, accepted_regions)
         self._client_subscriptions[topic] = subscription
+        observe('subscription', subscription)
         submitted = self._send_request(SubscribeEnvelope(node, subscription))
         pubsub_event(self, 'subscription_requested', topic=topic,
                      regions=sorted(r.value for r in subscription.accepted_regions),
@@ -57,6 +59,7 @@ class PubSubAdapterMixin:
         node = self.provider.get_id()
         if publication.origin_id != node:
             raise ValueError('Publication origin must be this UAV')
+        observe('publication', publication, self.provider.current_time())
         return self._send_request(PublishEnvelope(node, publication))
 
     def fetch_pubsub(self, topic: str) -> bool:
@@ -90,6 +93,7 @@ class PubSubAdapterMixin:
                 self.on_pubsub_delivery(message)
                 # Only successful application receipt enters the client ledger.
                 for publication in publications:
+                    observe('receipt', node, publication, self.provider.current_time())
                     self._received_ids.setdefault(publication.topic, set()).add(publication.message_id)
                     pubsub_event(self, 'publication_received', message_id=publication.message_id,
                                  topic=publication.topic, region=publication.origin_region.value,

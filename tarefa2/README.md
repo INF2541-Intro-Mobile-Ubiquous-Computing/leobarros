@@ -504,7 +504,7 @@ three-hop delivery without a hub, alternate paths, route expiration, buffering,
 versioned satellite disconnection and peer selection at docking. The integrated
 auditor also checks full paths and nearest peers for every core node.
 Routing details are DEBUG; peer selection/unavailability uses explanatory INFO.
-The final INFO metrics report is a subsequent stage; see `docs/plano-v2.txt`.
+The final INFO metrics report is described below; see `docs/plano-v2.txt`.
 
 ### Periodic radio outages (specification v2)
 
@@ -522,7 +522,7 @@ Outage/recovery events are explanatory INFO; radio drops and paths are DEBUG.
 `tests/test_radio_outages.py` verifies delivery through an alternate path while
 the original relay is still unavailable. The integrated audit checks periodicity,
 recovery and the existing Pub/Sub behavior. All nine core nodes now occupy the perimeter. The final metrics/audit stage
-remains pending.
+now includes the INFO report and the requirement audit.
 
 ### Circular Pub/Sub topology
 
@@ -538,3 +538,39 @@ Legacy star/random scenarios remain available when Pub/Sub is disabled.
 `tests/test_circle_topology.py` checks radius, fixed center, peer spacing and real
 movement through a radio outage. The integrated auditor checks geometry together
 with nearest-peer routes, faults, replication, filtering and satellite history.
+
+### Final Pub/Sub metrics
+
+Every completed Pub/Sub run prints four `[PUBSUB METRICS]` lines at INFO and
+writes `.cache/pubsub-metrics.json`. Collection is independent of log verbosity;
+WARNING/ERROR suppress the INFO report but do not disable measurement/export.
+The collector is scoped to one run and never supplies data to routing.
+
+- **MDR:** first publication attempts are counted once by message ID, including
+  failed submissions. A message succeeds only if every eligible subscriber has
+  received it by the simulation cutoff. Eligibility includes the local filters
+  active at publication and later matching requests for history, even if a
+  request cannot yet reach a peer. Later filter changes do not erase previously
+  accrued obligations. Messages with no eligible subscriber are excluded and
+  counted separately. This is a strict application-intent metric, not a ratio
+  of successful first-hop transmissions or individual deliveries.
+- **Out of order:** first application receipts older than the greatest publication
+  order already received for that subscriber/publisher/topic. History is included;
+  independent publishers are not assigned an artificial causal relation.
+- **Latency:** first `publish_pubsub` attempt to first application receipt, in
+  simulated seconds, per message/subscriber. Sensor collection before that first
+  attempt is excluded. Retries and duplicates do not reset the clock. Reports
+  mean, p95 and p99; percentiles use nearest rank. Missing samples are N/A/null.
+- **Recovery:** a read-only observer samples every 0.05 s. For each outage it
+  freezes previously reachable peer-to-subscriber paths traversing the failed
+  relay (not paths whose endpoint failed). Recovery is the first sample where
+  every affected pair again has a path free of unavailable nodes AND all three
+  peers agree on subscription versions and filters. This measures routing-table
+  recovery and state convergence, not an acknowledged probe delivery. The JSON
+  also records first route recovery separately. Outages with no affected path
+  and unresolved outages at the cutoff are separate counts, never zero samples.
+
+The instrumented observer reads simulator/protocol state solely for evaluation;
+protocols receive no privileged failure/route information. No extra ACK, repair
+protocol or retry mechanism is introduced. The final audit and reproducible
+reference run are recorded in `docs/auditoria-v2.txt` and `docs/avaliacao-v2.json`.
