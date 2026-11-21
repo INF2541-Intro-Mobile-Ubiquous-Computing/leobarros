@@ -54,13 +54,13 @@ ETAPAS E CRITÉRIOS
    6 dispensa desconexões de PSPeers; item 5 diz nó aleatório do core. Essa
    tensão textual deve ficar visível na auditoria, sem alegar consenso/failover.
 
-4. Topologia circular [implementada; aguarda revisão/commit].
+4. Topologia circular [concluída; continuação autorizada].
    Mover o nó central para o perímetro: nove nós igualmente espaçados no
    círculo, com três PSPeers distribuídos uniformemente. Ajustar posição,
    rotação e dependências do antigo hub; conferir rotas, falhas e contatos.
    Implementar somente após revisão/commit da etapa 3.
 
-5. Métricas e auditoria final [pendente].
+5. Métricas e auditoria final [concluída; evidências em auditoria-v2.txt].
    MDR: percentual de publicações entregues a TODOS os assinantes elegíveis;
    entrega fora de ordem; latência ponta a ponta (média, p95 e p99); tempo de
    recuperação de caminhos e sincronização de assinaturas após falha.
@@ -133,3 +133,14 @@ ETAPA 4 — CÍRCULO
   Todos os satélites completaram 14 ciclos. Logs: verification-v2-stage4.log
   e verification-v2-stage4-integrated.log.
 - Próxima etapa, somente após revisão/commit: métricas em INFO e auditoria final.
+
+ETAPA 5 — MÉTRICAS E AUDITORIA FINAL
+- Coletor isolado por execução; nenhuma observação influencia o protocolo.
+- MDR para todos os destinatários elegíveis, fora de ordem por publicador/tópico,
+  latência média/p95/p99 e recuperação de rotas + estados de assinatura.
+- Relatório conciso de quatro linhas em INFO; JSON completo em .cache.
+  Sem dados: N/A/null; falhas sem impacto e pendências informadas separadamente.
+- 165 testes e auditoria integrada de 300 segundos aprovados. Conferência
+  requisito por requisito em auditoria-v2.txt; referência em avaliacao-v2.json.
+- Configuração do usuário preservada: após teste com 30 s, restaurou 300 s,
+  mantendo REAL_TIME=10.0. Com 30 s não se observa a primeira recuperação.

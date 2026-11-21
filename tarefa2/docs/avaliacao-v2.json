@@ -1,0 +1,26 @@
+{
+  "source": "verification-v2-stage5-integrated.log",
+  "simulated_seconds": 300,
+  "note": "Reference audit; INFO means/percentiles rounded to three decimals. Runtime .cache output may belong to a later run.",
+  "publications": 1210,
+  "replicated_publications": 1200,
+  "fully_delivered": 715,
+  "mdr_percent": 59.09090909090909,
+  "deliveries": 14346,
+  "out_of_order": 4725,
+  "out_of_order_percent": 32.936010037641154,
+  "latency_seconds": {
+    "mean": 13.158,
+    "p95": 63.36,
+    "p99": 108.19
+  },
+  "recovery_seconds": {
+    "mean": 0.794,
+    "p95": 0.8,
+    "p99": 0.8,
+    "count": 9
+  },
+  "unresolved_outages": 0,
+  "recovery_sampling_seconds": 0.05,
+  "unit_tests_passed": 165
+}

@@ -1,0 +1,79 @@
+AUDITORIA FINAL — ESPECIFICAÇÃO V2
+
+Conclusão: os requisitos funcionais e de avaliação estão implementados e
+passaram na validação abaixo, consideradas as decisões explícitas ao final.
+Fonte: especificacao-v2.pdf e especificacao-v2.txt nesta pasta.
+
+REQUISITO -> IMPLEMENTAÇÃO / EVIDÊNCIA
+1. Duas camadas, SwCore reutilizado, publicador sem lista de destinatários:
+   adapter.py, transport.py, swcore_mixin.py; testes architecture_contracts,
+   pubsub_transport, pubsub_adapter e cenário integrado.
+2. Core fixo com rotação, quatro satélites afastados em eixos cardinais,
+   aproximação/espera/contato/retorno: core_circle.py, satellite.py, config.py;
+   test_circle_topology, test_satellite_start e 14 ciclos por satélite na auditoria.
+3. Três PSPeers afastados: slots 0/3/6 de nove nós, espaçamento de 120 graus;
+   test_pspeer_designation e test_circle_topology.
+4. Dois tópicos T1/T2, assinaturas/publicações periódicas aleatórias,
+   sensores únicos com par -> T2 e ímpar -> T1, core publicando nos dois:
+   config.py, dynamic_subscriptions.py, sensor_publications.py,
+   core_publications.py; testes correspondentes e origens N/S/E/W/C observadas.
+5. Filtros por tópico/região, histórico e somente não lidas no retorno:
+   subscription_store.py, consumption_store.py, adapter.py; testes de filtros,
+   regressão e reconexão. Auditor integrado verifica ausência de duplicatas,
+   compatibilidade das regiões, histórico e ledger de recebimento.
+6. Réplicas completas de publicações e assinaturas/filtros nos três peers:
+   pspeer_service.py, adapter.py; auditoria compara os três estados finais.
+7. SYNC multicast para o core, sem retransmissão, descartado por nós comuns:
+   radio.py, transport.py; test_subscription_sync, test_pubsub_sync_radio.
+8. RT para peer mais próximo e satélites, com caminhos completos:
+   mesh_routing.py; BFS local alimentado por rádio, testes de caminhos e
+   seleção por saltos; auditor integrado verifica peer mais próximo e ciclos.
+9. Nó aleatório incomunicável por 1 s a cada 30 s, com desvio:
+   radio.py; test_radio_outages verifica bloqueio bidirecional, pacotes em
+   trânsito, limites exatos e entrega por desvio ainda durante a falha.
+   Auditoria de 300 s observou nove recuperações concluídas.
+10. Sem exigência de ACK Pub/Sub/failover de peers; perdas admitidas:
+    sem ACK de aplicação acrescentado; mecanismos legados do SwCore preservados.
+11. MDR, fora de ordem, latência e recuperação:
+    utils/metrics/pubsub.py e metrics_observer.py. Quatro linhas finais em INFO
+    e JSON em .cache/pubsub-metrics.json; test_pubsub_metrics cobre fórmulas,
+    histórico, duplicatas, percentis, estado vazio e recuperação com sincronização.
+    Auditor integrado compara contagem de recebimentos e resultados exportados.
+
+VALIDAÇÃO EXECUTADA
+- 165 testes aprovados (unittest discover).
+- tests/check_integrated_scenario.py: aprovado com 300 segundos simulados,
+  execução acelerada pelo contexto de testes do simulador, sem alterar regras
+  de rádio/mobilidade; nove falhas com recuperação observada.
+- 1.210 tentativas únicas de publicação; 1.200 publicações presentes nas réplicas.
+- 14.346 recebimentos de aplicação; 7.220 recebimentos históricos.
+- MDR: 715/1.210 = 59,091%; fora de ordem: 4.725/14.346 = 32,936%.
+- Latência média/p95/p99: 13,158 / 63,360 / 108,190 segundos.
+- Recuperação média/p95/p99: 0,794 / 0,800 / 0,800 segundos;
+  nove recuperadas, zero pendentes, amostragem de 0,05 s.
+- Logs locais: verification-v2-stage5.log e verification-v2-stage5-integrated.log.
+  Resultados resumidos preservados em avaliacao-v2.json; médias/percentis
+  transcritos do relatório INFO têm precisão de três casas decimais.
+
+DECISÕES E LIMITES DA CONCLUSÃO
+- Círculo de nove nós substitui a estrela por pedido explícito do usuário.
+- Itens 5/6 têm tensão: falha aleatória no core versus dispensa de desconexão
+  de PSPeers. Implementado sorteio entre os seis nós comuns, preservando peers.
+- "Mais próximo" significa menor número de saltos, desempate por ID; o
+  satélite usa o peer mais próximo através do contato de docking escolhido.
+- MDR mede intenção de aplicação: inclui tentativas perdidas e obrigações de
+  histórico acumuladas; uma troca posterior de filtro não apaga uma obrigação.
+  Publicações sem destinatário são excluídas e informadas separadamente.
+- Fora de ordem é medido por assinante/publicador/tópico, incluindo histórico;
+  latência começa na primeira tentativa de publicação, não na coleta do sensor.
+- Recuperação observa caminhos antes alcançáveis que atravessavam o relay,
+  além da igualdade de versões/filtros nos peers. Não é sonda com ACK.
+  Casos sem caminho afetado e casos sem recuperação até o corte são separados.
+- Taxas inferiores a 100% não contradizem a permissão de perda de mensagens.
+  O documento não estipula metas mínimas de desempenho.
+- O usuário testou duração de 30 s e depois restaurou 300 s, mantendo
+  REAL_TIME=10.0. Essas alterações foram preservadas. Uma execução de 30 s
+  não observa a recuperação completa da primeira falha; a avaliação usou
+  300 s. O JSON em .cache é substituído a cada nova execução.
+- Esta conclusão corresponde à inspeção e aos testes descritos; não garante
+  ausência de defeitos sob todos os seeds, configurações ou modelos de perda.

@@ -17,7 +17,7 @@ from utils.common.sensor_positions import (
 # ---------------------------------------------------------------------------
 # Simulation
 # ---------------------------------------------------------------------------
-SIMULATION_DURATION = 30         # seconds — one satellite cycle ~22 s
+SIMULATION_DURATION = 300         # seconds — one satellite cycle ~22 s
 REAL_TIME = 10.0
 
 # ---------------------------------------------------------------------------
