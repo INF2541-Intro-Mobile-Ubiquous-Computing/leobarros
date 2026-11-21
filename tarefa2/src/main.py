@@ -133,6 +133,7 @@ def main() -> None:
     viz = not args.no_viz
 
     # ── Sensors (static nodes) ─────────────────────────────────────────────
+    failure_candidates = []
     for sensor_name, sensor_pos in SENSOR_POSITIONS.items():
         builder.add_node(make_sensor(sensor_name), sensor_pos)
 
@@ -140,14 +141,18 @@ def main() -> None:
         # ── Core hub ───────────────────────────────────────────────────────
         HubClass = make_core_hub(routing=args.routing_strategy, viz=viz, pubsub=args.pubsub)
         logging.debug(f"Hub start: {CORE_HUB_START}")
-        builder.add_node(HubClass, CORE_HUB_START)
+        hub_id = builder.add_node(HubClass, CORE_HUB_START)
+        if args.pubsub:
+            failure_candidates.append(hub_id)
 
         # ── Core rim nodes 0..7 ────────────────────────────────────────────
         for k in range(CORE_RIM_NODES):
             RimClass = make_core_rim(k=k, routing=args.routing_strategy, viz=viz,
                                     pspeer=args.pubsub and k in PSPEER_SLOTS, pubsub=args.pubsub)
             logging.debug(f"Rim{k} start: {CORE_RIM_STARTS[k]}")
-            builder.add_node(RimClass, CORE_RIM_STARTS[k])
+            rim_id = builder.add_node(RimClass, CORE_RIM_STARTS[k])
+            if args.pubsub and k not in PSPEER_SLOTS:
+                failure_candidates.append(rim_id)
     else:
         # ── Random core UAVs roaming inside the obstacle zone ──────────────
         for i, start in enumerate(random_uav_starts()):
@@ -181,10 +186,9 @@ def main() -> None:
     # ── Handlers ───────────────────────────────────────────────────────────
     builder.add_handler(TimerHandler())
     builder.add_handler(MobilityHandler())
-    builder.add_handler(
-        (PubSubCommunicationHandler if args.pubsub else CommunicationHandler)(
-            CommunicationMedium(transmission_range=COMM_RANGE))
-    )
+    medium = CommunicationMedium(transmission_range=COMM_RANGE)
+    builder.add_handler(PubSubCommunicationHandler(medium, failure_candidates=failure_candidates)
+                        if args.pubsub else CommunicationHandler(medium))
     if viz:
         builder.add_handler(VisualizationHandler(viz_config))
 

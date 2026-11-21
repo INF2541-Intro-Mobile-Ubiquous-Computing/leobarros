@@ -22,10 +22,13 @@ class EventObserver(logging.Handler):
     def __init__(self):
         super().__init__()
         self.events = []
+        self.outages = []
 
     def emit(self, record):
         if hasattr(record, 'pubsub_event'):
             self.events.append(record.pubsub_event)
+        if hasattr(record, 'radio_outage'):
+            self.outages.append(record.radio_outage)
 
 
 def check():
@@ -54,6 +57,14 @@ def check():
     assert len(peers) == 3 and len(satellites) == 4
     peer_ids = {peer.provider.get_id() for peer in peers}
     satellite_ids = {sat.provider.get_id() for sat in satellites}
+    started = [e for e in observer.outages if e['event'] == 'started']
+    ended = [e for e in observer.outages if e['event'] == 'ended']
+    expected_starts = list(range(30, int(main.SIMULATION_DURATION), 30))
+    assert [e['start'] for e in started if e['start'] < main.SIMULATION_DURATION] == expected_starts
+    assert all(e['node'] not in peer_ids | satellite_ids and e['end'] - e['start'] == 1
+               for e in started), 'Invalid outage target or duration'
+    assert all(any(end['start'] == e['start'] for end in ended)
+               for e in started if e['end'] < main.SIMULATION_DURATION), 'Missing radio recovery'
     for node in nodes:
         if not getattr(node, 'mesh_routing', False):
             continue

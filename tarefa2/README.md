@@ -504,5 +504,22 @@ three-hop delivery without a hub, alternate paths, route expiration, buffering,
 versioned satellite disconnection and peer selection at docking. The integrated
 auditor also checks full paths and nearest peers for every core node.
 Routing details are DEBUG; peer selection/unavailability uses explanatory INFO.
-Periodic failures and the final INFO metrics report are subsequent stages;
-see `docs/plano-v2.txt`.
+The final INFO metrics report is a subsequent stage; see `docs/plano-v2.txt`.
+
+### Periodic radio outages (specification v2)
+
+In Pub/Sub mode, one ordinary core node loses send/receive capability for one
+simulated second every 30 seconds. The current hub is eligible; PSPeers,
+sensors and satellites are excluded, interpreting the specification's explicit
+exemption of PSPeer disconnections. Selection uses `PUBSUB_FAILURE_SEED`;
+interval and duration are configured alongside it in `utils/common/config.py`.
+Protocol state, timers and mobility continue. Packets arriving during the outage
+are discarded, including previously scheduled packets and synchronization traffic.
+
+Routing receives no privileged failure notification: expired link advertisements
+remove the failed relay, and normal advertisements restore routes after recovery.
+Outage/recovery events are explanatory INFO; radio drops and paths are DEBUG.
+`tests/test_radio_outages.py` verifies delivery through an alternate path while
+the original relay is still unavailable. The integrated audit checks periodicity,
+recovery and the existing Pub/Sub behavior. Moving all nine core nodes onto a
+circle is the next separate stage, before the final metrics/audit stage.

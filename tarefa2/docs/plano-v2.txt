@@ -38,7 +38,7 @@ ETAPAS E CRITÉRIOS
    Preservar PDF/texto e este plano; corrigir posição e primeira perna somente
    no cenário Pub/Sub; testes de geometria, estado inicial e construção.
 
-2. Rotas distribuídas [implementada; aguarda revisão/commit].
+2. Rotas distribuídas [concluída; continuação autorizada].
    Descobrir/anunciar peers e conectividade pelo rádio; cada nó do core deve
    manter caminhos para o PSPeer mais próximo e para cada satélite. Selecionar
    peer por menor número de saltos, desempate determinístico por ID (critério
@@ -46,7 +46,7 @@ ETAPAS E CRITÉRIOS
    Integrar encaminhamento, troca de peer, histórico e buffer ao SwCore;
    testar caminhos alternativos e destino desconectado.
 
-3. Falhas temporárias [pendente].
+3. Falhas temporárias [implementada; aguarda revisão/commit].
    A cada 30 s, interromper envio e recepção de um nó do core por 1 s; manter
    mobilidade e estado. Detectar falha e recalcular RTs durante a interrupção,
    não somente depois da volta. Testar desvio efetivo e recuperação.
@@ -54,7 +54,13 @@ ETAPAS E CRITÉRIOS
    6 dispensa desconexões de PSPeers; item 5 diz nó aleatório do core. Essa
    tensão textual deve ficar visível na auditoria, sem alegar consenso/failover.
 
-4. Métricas e auditoria final [pendente].
+4. Topologia circular [pendente; solicitada pelo usuário após a etapa 2].
+   Mover o nó central para o perímetro: nove nós igualmente espaçados no
+   círculo, com três PSPeers distribuídos uniformemente. Ajustar posição,
+   rotação e dependências do antigo hub; conferir rotas, falhas e contatos.
+   Implementar somente após revisão/commit da etapa 3.
+
+5. Métricas e auditoria final [pendente].
    MDR: percentual de publicações entregues a TODOS os assinantes elegíveis;
    entrega fora de ordem; latência ponta a ponta (média, p95 e p99); tempo de
    recuperação de caminhos e sincronização de assinaturas após falha.
@@ -89,7 +95,26 @@ ETAPA 2 — DECISÕES
 - Desconexões versionadas impedem ressuscitar contatos antigos; mudanças de
   peer preservam IDs recebidos e retomam assinaturas/histórico pelo adapter.
 - Falhas periódicas ainda não implementadas; próxima etapa após revisão.
+- A observação anterior descreve o encerramento da etapa 2; ver etapa 3 abaixo.
 - Validação: 153 testes aprovados; auditoria de 300 segundos simulados aprovada,
   incluindo seleção do peer mais próximo, caminhos sem ciclos, réplicas,
   filtros, histórico e 14 ciclos completos por satélite.
   Logs: verification-v2-stage2.log e verification-v2-stage2-integrated.log.
+
+ETAPA 3 — FALHAS TEMPORÁRIAS
+- Rádio interrompe envio e recepção de um nó comum do core em [30,31),
+  [60,61), etc.; sorteio reproduzível com seed independente. O hub atual pode
+  ser sorteado; sensores, satélites e PSPeers ficam fora, conforme interpretação
+  dos itens 5/6 registrada acima. Não há apagamento de estado ou pausa de timers.
+- Disponibilidade é verificada também na chegada de mensagens atrasadas.
+  Mobilidade continua; nenhuma notificação de falha é enviada ao roteamento.
+  Anúncios expiram e a etapa 2 recalcula caminhos, sem consulta ao simulador.
+- Eventos de início/fim são INFO explicativo; descarte de rádio é DEBUG.
+  Janelas observadas ficam disponíveis para a coleta de métricas da etapa 5.
+- 158 testes aprovados, incluindo periodicidade/seed, limites temporais,
+  bloqueio bidirecional, tráfego atrasado/SYNC, seleção de candidatos e
+  entrega por caminho alternativo antes do retorno do relay.
+- Topologia circular e relatório de métricas permanecem para etapas próprias.
+- Auditoria integrada de 300 segundos simulados aprovada com falhas periódicas:
+  réplicas, filtros, histórico, rotas e 14 ciclos completos por satélite.
+  Logs locais: verification-v2-stage3.log e verification-v2-stage3-integrated.log.

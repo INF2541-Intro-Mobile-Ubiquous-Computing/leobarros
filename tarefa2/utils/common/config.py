@@ -120,6 +120,9 @@ PUBSUB_PUBLICATION_INTERVAL = 5.0   # simulated seconds
 PUBSUB_SUBSCRIPTION_INTERVAL = 5.0  # simulated seconds
 PUBSUB_ROUTE_INTERVAL = 0.25       # ordinary-radio link-state advertisements
 PUBSUB_ROUTE_TIMEOUT = 0.75        # maximum age of a usable advertisement
+PUBSUB_FAILURE_INTERVAL = 30.0     # simulated seconds between radio outages
+PUBSUB_FAILURE_DURATION = 1.0      # preserve protocol state and mobility
+PUBSUB_FAILURE_SEED = 2056        # independent reproducible failure choices
 
 # ---------------------------------------------------------------------------
 # Routing Protocol Parameters
