@@ -92,7 +92,7 @@ Run from `tarefa2`:
 python -m src.main --pubsub --no-viz
 ```
 
-`--pubsub` forces `--topology star` and `--routing-strategy swcore`, including
+`--pubsub` forces `--topology circle` and `--routing-strategy swcore`, including
 when conflicting values are explicitly supplied. Without Pub/Sub activation,
 the original defaults and explicit CLI selections are preserved.
 
@@ -102,15 +102,15 @@ All new parameters live in `utils/common/config.py`:
 |---|---|---|
 | `PUBSUB_ENABLED` | `False` | Default activation; the CLI flag enables this run without mutating the module |
 | `PUBSUB_TOPICS` | `("T1", "T2")` | Pub/Sub topic names |
-| `PSPEER_SLOTS` | `(0, 3, 6)` | Rim slots, not simulator IDs; gaps of 3, 3 and 2 slots around the eight-node rim |
+| `PSPEER_SLOTS` | `(0, 3, 6)` | Circle slots, not simulator IDs; equal gaps of 3 slots (120 degrees) around nine nodes |
 | `PUBSUB_SEED` | `2056` | Seed for independent core publication generators |
 | `PUBSUB_PUBLICATION_INTERVAL` | `5.0` | Core publication interval in simulated seconds; finite and positive |
 | `PUBSUB_SUBSCRIPTION_INTERVAL` | `5.0` | Dynamic subscription interval; finite and positive |
 
-The mode selects star/SwCore and hosts an independent local `PSPeerService`
+The mode selects circle/SwCore and hosts an independent local `PSPeerService`
 on each rim selected by `PSPEER_SLOTS` (default: 0, 3, 6). Each peer logs its
 node ID and slot at INFO and uses `PSPEER_COLOR` (green) in the visualization.
-Exactly three distinct valid rim slots are required. Network requests, peer
+Exactly three distinct valid circle slots are required. Network requests, peer
 synchronization, sensor publications, core publication timers and dynamic
 subscription timers are implemented.
 The original mobility and sensor seeds remain unchanged. Setting
@@ -120,7 +120,7 @@ The original mobility and sensor seeds remain unchanged. Setting
 
 ### Core Pub/Sub transport
 
-With `--pubsub`, hub and rim protocols expose `send_pubsub(destination, envelope)`
+With `--pubsub`, circle node protocols expose `send_pubsub(destination, envelope)`
 and the receive hook `handle_pubsub(envelope, source_id)`. The adapter reuses
 SwCore's radio unicast and beacon-based neighbor discovery. In Pub/Sub mode,
 link-state advertisements travel over the ordinary radio every 0.25 s; each
@@ -154,7 +154,7 @@ INFO; per-hop paths are DEBUG. `tests/test_pubsub_adapter.py` exercises this pat
 
 ### Core publication timers
 
-With `--pubsub`, each hub/rim generates one publication per
+With `--pubsub`, each circle node generates one publication per
 `PUBSUB_PUBLICATION_INTERVAL`, starting one interval after initialization.
 `CorePublicationMixin` uses its own `random.Random` seeded from PUBSUB_SEED and
 node ID with a core-specific prefix. Each event randomly selects T1/T2 and a
@@ -394,7 +394,7 @@ python -m src.main
 | `--no-viz` | Disable the browser visualisation |
 | `--force-regen` | Force regeneration of sensor positions |
 | `--routing-strategy NAME` | Routing protocol: `flooding`, `dtn`, `geocasting`, or `swcore` (default: `flooding`) |
-| `--topology NAME` | Core topology: `random` or `star` (default: `random`) |
+| `--topology NAME` | Core topology: `random`, `star` or `circle` (default: `random`) |
 
 ### Example runs
 
@@ -509,7 +509,7 @@ The final INFO metrics report is a subsequent stage; see `docs/plano-v2.txt`.
 ### Periodic radio outages (specification v2)
 
 In Pub/Sub mode, one ordinary core node loses send/receive capability for one
-simulated second every 30 seconds. The current hub is eligible; PSPeers,
+simulated second every 30 seconds. All six ordinary circle nodes are eligible; PSPeers,
 sensors and satellites are excluded, interpreting the specification's explicit
 exemption of PSPeer disconnections. Selection uses `PUBSUB_FAILURE_SEED`;
 interval and duration are configured alongside it in `utils/common/config.py`.
@@ -521,5 +521,20 @@ remove the failed relay, and normal advertisements restore routes after recovery
 Outage/recovery events are explanatory INFO; radio drops and paths are DEBUG.
 `tests/test_radio_outages.py` verifies delivery through an alternate path while
 the original relay is still unavailable. The integrated audit checks periodicity,
-recovery and the existing Pub/Sub behavior. Moving all nine core nodes onto a
-circle is the next separate stage, before the final metrics/audit stage.
+recovery and the existing Pub/Sub behavior. All nine core nodes now occupy the perimeter. The final metrics/audit stage
+remains pending.
+
+### Circular Pub/Sub topology
+
+The Pub/Sub core now consists of nine perimeter nodes, spaced by 40 degrees,
+with no central hub. PSPeers occupy slots 0, 3 and 6, exactly 120 degrees apart.
+`CORE_CIRCLE_NODES`, `CORE_RADIUS` and `circle_position()` define the geometry.
+The center stays fixed; each node follows the same time-based flight plan with
+its own angular offset. Rotation requires no leader broadcasts or shared mutable
+spin state and continues during radio outages. Actual positions arrive through
+simulator telemetry; routing still learns connectivity exclusively over radio.
+Legacy star/random scenarios remain available when Pub/Sub is disabled.
+
+`tests/test_circle_topology.py` checks radius, fixed center, peer spacing and real
+movement through a radio outage. The integrated auditor checks geometry together
+with nearest-peer routes, faults, replication, filtering and satellite history.

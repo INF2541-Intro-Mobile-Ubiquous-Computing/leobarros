@@ -36,6 +36,8 @@ from utils.common.config import (
     CORE_RIM_NODES,
     CORE_HUB_START,
     CORE_RIM_STARTS,
+    CORE_CIRCLE_NODES,
+    CORE_CIRCLE_STARTS,
     FACE_NAMES,
     NUM_UAVS,
     NUM_RANDOM_UAVS,
@@ -79,11 +81,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--topology",
-        choices=("random", "star"),
+        choices=("random", "star", "circle"),
         default="random",
         help=(
             "random: 9 UAVs moving randomly inside the obstacle area (default); "
-            "star: rotating hub + 8 rim formation"
+            "star: rotating hub + 8 rim formation; circle: 9 rotating perimeter nodes"
         ),
     )
     parser.add_argument(
@@ -91,18 +93,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         default=PUBSUB_ENABLED,
         help=(
-            "enable Pub/Sub configuration; overrides --topology with star and "
+            "enable Pub/Sub configuration; overrides --topology with circle and "
             "--routing-strategy with swcore"
         ),
     )
     args = parser.parse_args(argv)
     if args.pubsub:
         if (len(PSPEER_SLOTS) != 3
-                or any(type(slot) is not int or not 0 <= slot < CORE_RIM_NODES
+                or any(type(slot) is not int or not 0 <= slot < CORE_CIRCLE_NODES
                        for slot in PSPEER_SLOTS)
                 or len(set(PSPEER_SLOTS)) != 3):
             parser.error("PSPEER_SLOTS must contain exactly three distinct valid rim indices")
-        args.topology = "star"
+        args.topology = "circle"
         args.routing_strategy = "swcore"
     return args
 
@@ -117,10 +119,12 @@ def main() -> None:
                                         real_time=REAL_TIME,)
     builder = SimulationBuilder(config)
 
-    _log_derived()
+    _log_derived(circle=args.topology == 'circle')
     logging.debug(f"Obstacle center:   {OBSTACLE_CENTER}")
     logging.debug(f"Sensors placed:    {len(SENSOR_POSITIONS)}")
-    if args.topology == "star":
+    if args.topology == "circle":
+        logging.info('[TOPOLOGY] The core has %s nodes evenly spaced on a rotating circle, with no central node.', CORE_CIRCLE_NODES)
+    elif args.topology == "star":
         logging.debug(f"UAVs:              {NUM_UAVS}  (1 hub + {CORE_RIM_NODES} rim + 4 satellites)")
     else:
         logging.debug(f"UAVs:              {NUM_RANDOM_UAVS + len(FACE_NAMES)}  "
@@ -128,7 +132,7 @@ def main() -> None:
     logging.debug(f"Topology:          {args.topology}")
     logging.debug(f"Routing strategy:  {args.routing_strategy}")
     if args.pubsub:
-        logging.debug("Pub/Sub enabled: star + swcore; sensor contacts and seeded core publication timers.")
+        logging.debug("Pub/Sub enabled: circle + swcore; sensor contacts and seeded core publication timers.")
 
     viz = not args.no_viz
 
@@ -137,7 +141,15 @@ def main() -> None:
     for sensor_name, sensor_pos in SENSOR_POSITIONS.items():
         builder.add_node(make_sensor(sensor_name), sensor_pos)
 
-    if args.topology == "star":
+    if args.topology == "circle":
+        for k, start in enumerate(CORE_CIRCLE_STARTS):
+            CircleClass = make_core_rim(k, routing=args.routing_strategy, viz=viz,
+                                       pspeer=args.pubsub and k in PSPEER_SLOTS,
+                                       pubsub=args.pubsub, circle=True)
+            node_id = builder.add_node(CircleClass, start)
+            if args.pubsub and k not in PSPEER_SLOTS:
+                failure_candidates.append(node_id)
+    elif args.topology == "star":
         # ── Core hub ───────────────────────────────────────────────────────
         HubClass = make_core_hub(routing=args.routing_strategy, viz=viz, pubsub=args.pubsub)
         logging.debug(f"Hub start: {CORE_HUB_START}")

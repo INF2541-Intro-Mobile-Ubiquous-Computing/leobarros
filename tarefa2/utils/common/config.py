@@ -29,7 +29,7 @@ ANNOUNCE_WINDOW = 3.0
 # ---------------------------------------------------------------------------
 # UAV counts
 # ---------------------------------------------------------------------------
-NUM_UAVS = 13                       # 1 hub + 8 rim + 4 satellites
+NUM_UAVS = 13                       # 9 core nodes + 4 satellites
 MAX_BUFFER_SIZE = 100
 
 # ---------------------------------------------------------------------------
@@ -61,6 +61,7 @@ PACKET_TTL_TICKS = 100
 CORE_DIAMETER = 58.5                # metres
 CORE_RADIUS = CORE_DIAMETER / 2    # = 29.25 m  (< COMM_RANGE = 30)
 CORE_RIM_NODES = 8                  # rim nodes, 45° apart
+CORE_CIRCLE_NODES = 9               # Pub/Sub: all core nodes on the perimeter
 
 ROT_RATE_DEG = 6.0                  # deg/s counter-clockwise
 CORE_INITIAL_ORIENTATION_DEG = 0.0
@@ -113,7 +114,7 @@ RANDOM_Y_RANGE = (OBSTACLE_ZONE.y_min, OBSTACLE_ZONE.y_max)
 PUBSUB_ENABLED = True             # default; --pubsub enables it for one run
 PUBSUB_TOPICS = ("T1", "T2")
 SENSOR_TOPIC_BY_PARITY = (PUBSUB_TOPICS[1], PUBSUB_TOPICS[0])  # even -> T2; odd -> T1
-PSPEER_SLOTS = (0, 3, 6)            # rim indices, NOT simulator node IDs
+PSPEER_SLOTS = (0, 3, 6)            # circle slots, 120 degrees apart; not node IDs
 PSPEER_COLOR = (0, 200, 100)        # RGB, distinct from ordinary rim nodes
 PUBSUB_SEED = 2056                 # per-instance Pub/Sub RNGs, separate from movement
 PUBSUB_PUBLICATION_INTERVAL = 5.0   # simulated seconds
@@ -146,12 +147,15 @@ _RIM_CHORD_ADJ = 2 * CORE_RADIUS * math.sin(math.pi / CORE_RIM_NODES)   # adjace
 _TANGENTIAL_SPEED = 2 * math.pi * CORE_RADIUS * (ROT_RATE_DEG / 360)    # m/s
 _ALIGN_PERIOD = 45.0 / ROT_RATE_DEG                                       # seconds between alignments
 
-def _log_derived() -> None:
+def _log_derived(circle: bool = False) -> None:
+    slots = CORE_CIRCLE_NODES if circle else CORE_RIM_NODES
+    chord = 2 * CORE_RADIUS * math.sin(math.pi / slots)
+    alignment_period = (360.0 / slots) / ROT_RATE_DEG
     logging.debug("=== Core topology derived values ===")
     logging.debug(f"  CORE_RADIUS         = {CORE_RADIUS:.4f} m  (< COMM_RANGE={COMM_RANGE})")
-    logging.debug(f"  Rim adj. chord      = {_RIM_CHORD_ADJ:.4f} m  (< COMM_RANGE={COMM_RANGE})")
+    logging.debug(f"  Perimeter adj. chord = {chord:.4f} m  (< COMM_RANGE={COMM_RANGE})")
     logging.debug(f"  Tangential speed    = {_TANGENTIAL_SPEED:.4f} m/s")
-    logging.debug(f"  Alignment period    = {_ALIGN_PERIOD:.2f} s  (45°/{ROT_RATE_DEG}°/s)")
+    logging.debug(f"  Alignment period    = {alignment_period:.2f} s  ({360.0 / slots:.1f} degrees per slot)")
     logging.debug(f"  DOCK_RADIUS         = {DOCK_RADIUS:.4f} m")
 
 # ---------------------------------------------------------------------------
@@ -213,6 +217,17 @@ def _rim_start(k: int):
     )
 
 CORE_RIM_STARTS = [_rim_start(k) for k in range(CORE_RIM_NODES)]
+
+def circle_position(k: int, time: float = 0.0):
+    """Shared flight plan around a fixed center; no leader or node-state lookup."""
+    angle = math.radians(CORE_INITIAL_ORIENTATION_DEG
+                         + k * 360.0 / CORE_CIRCLE_NODES + ROT_RATE_DEG * time)
+    return (cx + CORE_RADIUS * math.cos(angle),
+            cy + CORE_RADIUS * math.sin(angle), FLIGHT_ALT)
+
+CORE_CIRCLE_STARTS = [circle_position(k) for k in range(CORE_CIRCLE_NODES)]
+assert 2 * CORE_RADIUS * math.sin(math.pi / CORE_CIRCLE_NODES) < COMM_RANGE
+assert _TANGENTIAL_SPEED <= UAV_SPEED
 
 def random_uav_starts(n: int = NUM_RANDOM_UAVS, seed: int = RANDOM_SEED):
     """Seeded random start positions inside the obstacle zone at FLIGHT_ALT."""

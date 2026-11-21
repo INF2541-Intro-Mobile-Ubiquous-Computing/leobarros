@@ -29,7 +29,7 @@ class PSPeerDesignationTests(unittest.TestCase):
                 self.assertEqual(len(calls), len(main.SENSOR_POSITIONS) + 13)
                 self.assertTrue(all(issubclass(call.args[0], SWCoreMixin) for call in core))
                 self.assertEqual([call.args[1] for call in core],
-                                 [main.CORE_HUB_START, *main.CORE_RIM_STARTS])
+                                 main.CORE_CIRCLE_STARTS if enabled else [main.CORE_HUB_START, *main.CORE_RIM_STARTS])
 
     def test_service_initialization_is_cooperative_and_instance_local(self):
         class Base:
@@ -68,7 +68,7 @@ class PSPeerDesignationTests(unittest.TestCase):
             self.assertEqual(issubclass(plain, PSPeerMixin), peer)
 
     def test_invalid_peer_slot_configuration_is_rejected_only_when_enabled(self):
-        for slots in ((0, 0, 6), (0, 3), (0, 3, 8), (-1, 3, 6), (0, '3', 6)):
+        for slots in ((0, 0, 6), (0, 3), (0, 3, 9), (-1, 3, 6), (0, '3', 6)):
             with self.subTest(slots=slots), patch.object(main, 'PSPEER_SLOTS', slots):
                 with patch('sys.stderr', io.StringIO()), self.assertRaises(SystemExit) as error:
                     main.parse_args(['--pubsub'])

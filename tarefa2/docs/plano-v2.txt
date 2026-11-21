@@ -46,7 +46,7 @@ ETAPAS E CRITÉRIOS
    Integrar encaminhamento, troca de peer, histórico e buffer ao SwCore;
    testar caminhos alternativos e destino desconectado.
 
-3. Falhas temporárias [implementada; aguarda revisão/commit].
+3. Falhas temporárias [concluída; continuação autorizada].
    A cada 30 s, interromper envio e recepção de um nó do core por 1 s; manter
    mobilidade e estado. Detectar falha e recalcular RTs durante a interrupção,
    não somente depois da volta. Testar desvio efetivo e recuperação.
@@ -54,7 +54,7 @@ ETAPAS E CRITÉRIOS
    6 dispensa desconexões de PSPeers; item 5 diz nó aleatório do core. Essa
    tensão textual deve ficar visível na auditoria, sem alegar consenso/failover.
 
-4. Topologia circular [pendente; solicitada pelo usuário após a etapa 2].
+4. Topologia circular [implementada; aguarda revisão/commit].
    Mover o nó central para o perímetro: nove nós igualmente espaçados no
    círculo, com três PSPeers distribuídos uniformemente. Ajustar posição,
    rotação e dependências do antigo hub; conferir rotas, falhas e contatos.
@@ -118,3 +118,18 @@ ETAPA 3 — FALHAS TEMPORÁRIAS
 - Auditoria integrada de 300 segundos simulados aprovada com falhas periódicas:
   réplicas, filtros, histórico, rotas e 14 ciclos completos por satélite.
   Logs locais: verification-v2-stage3.log e verification-v2-stage3-integrated.log.
+
+ETAPA 4 — CÍRCULO
+- Cenário Pub/Sub seleciona circle/SwCore: nove nós no perímetro, separados
+  por 40 graus; PSPeers nos slots 0/3/6, separados por 120 graus.
+- Novo protocolo core_circle.py usa plano de voo local baseado no tempo e
+  centro fixo. Nenhum líder central, follower ou estado mutável global de
+  rotação; falhas de rádio não interrompem o movimento.
+- Seis nós comuns elegíveis para falhas. Modos legados star/random preservados
+  quando Pub/Sub estiver desabilitado. A geometria circular substitui a estrela
+  por solicitação explícita do usuário, posterior à especificação fornecida.
+- Validação: 160 testes aprovados; cenário integrado de 300 segundos com
+  falhas aprovado, incluindo geometria, rotas, réplicas, filtros e histórico.
+  Todos os satélites completaram 14 ciclos. Logs: verification-v2-stage4.log
+  e verification-v2-stage4-integrated.log.
+- Próxima etapa, somente após revisão/commit: métricas em INFO e auditoria final.

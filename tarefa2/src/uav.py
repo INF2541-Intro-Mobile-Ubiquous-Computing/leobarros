@@ -17,6 +17,7 @@ from utils.viz_templates.constants import VIZ_NODE_SIZE
 
 from src.core_hub import CoreHubProtocol
 from src.core_rim import make_core_rim_protocol
+from src.core_circle import make_core_circle_protocol
 from src.dock_mixin import CoreDockMixin
 from src.neighbor_mixin import NeighborMixin
 from src.satellite import make_satellite_protocol
@@ -137,7 +138,7 @@ def make_core_hub(routing: str = "flooding", viz: bool = False, pubsub: bool = F
 
 
 def make_core_rim(k: int, routing: str = "flooding", viz: bool = False,
-                  pspeer: bool = False, pubsub: bool = False) -> type:
+                  pspeer: bool = False, pubsub: bool = False, circle: bool = False) -> type:
     """
     Return a rim (follower) protocol class for slot k.
 
@@ -145,7 +146,7 @@ def make_core_rim(k: int, routing: str = "flooding", viz: bool = False,
         [RimVizMixin,] CoreDockMixin, RoutingMixin, CoreRimProtocol_k
     """
     RoutingMixin = _routing_mixin(routing, pubsub=pubsub)
-    BaseRim = make_core_rim_protocol(k)
+    BaseRim = make_core_circle_protocol(k) if circle else make_core_rim_protocol(k)
     if pspeer:
         class PeerRim(PSPeerMixin, BaseRim):
             pspeer_slot = k

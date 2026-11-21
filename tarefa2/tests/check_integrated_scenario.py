@@ -7,6 +7,7 @@ from collections import Counter, defaultdict
 from dataclasses import asdict
 import json
 import logging
+import math
 from pathlib import Path
 import sys
 from unittest.mock import patch
@@ -16,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import main
 from gradysim.simulator.simulation import SimulationBuilder
 from utils.metrics import stats
+from utils.common.config import CORE_RADIUS, OBSTACLE_CENTER, CORE_CIRCLE_NODES
 
 
 class EventObserver(logging.Handler):
@@ -55,6 +57,14 @@ def check():
     peers = [n for n in nodes if hasattr(n, 'pspeer_service')]
     satellites = [n for n in nodes if hasattr(n, 'sensor_origin_region')]
     assert len(peers) == 3 and len(satellites) == 4
+    circle = [n for n in nodes if hasattr(n, 'circle_slot')]
+    assert len(circle) == CORE_CIRCLE_NODES, 'Core must consist only of circle nodes'
+    for node in circle:
+        assert abs(math.dist(node._current_position[:2], OBSTACLE_CENTER) - CORE_RADIUS) < 0.02
+        assert not hasattr(node, '_follower'), 'Circle flight must not depend on a central leader'
+    for axis in (0, 1):
+        assert abs(sum(n._current_position[axis] for n in circle) / len(circle)
+                   - OBSTACLE_CENTER[axis]) < 0.02, 'Circle center drifted'
     peer_ids = {peer.provider.get_id() for peer in peers}
     satellite_ids = {sat.provider.get_id() for sat in satellites}
     started = [e for e in observer.outages if e['event'] == 'started']

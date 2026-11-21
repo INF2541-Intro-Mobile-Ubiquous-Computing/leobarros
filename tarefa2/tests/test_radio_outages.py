@@ -101,7 +101,7 @@ class RadioOutageTests(unittest.TestCase):
                      if isinstance(c.args[0], PubSubCommunicationHandler))
         hub = 100 + len(main.SENSOR_POSITIONS)
         self.assertEqual(radio.failure_candidates,
-                         tuple([hub] + [hub + 1 + k for k in range(main.CORE_RIM_NODES)
+                         tuple([hub + k for k in range(main.CORE_CIRCLE_NODES)
                                         if k not in main.PSPEER_SLOTS]))
 
     def test_invalid_failure_timing_is_rejected(self):
