@@ -3,13 +3,15 @@
 **Sistema Publish/Subscribe distribuído para enxames de UAVs sobre SwCore Routing**  
 **Data de consolidação:** 25 de novembro de 2026.
 
+**Revisão de alcance:** 2 de dezembro de 2026 — teto uniforme de 30 m e retransmissão de SYNC/REPLICATE pelo perímetro. Ver `docs/impactos-range-30m.txt` para impactos e validação da revisão.
+
 ## 1. Objetivo e escopo do relatório
 
 A tarefa 2 implementou um sistema Pub/Sub distribuído na simulação de UAVs baseada no SwCore Routing. Publicadores enviam mensagens identificadas por tópico e região de origem; três nós especializados, denominados PSPeers, mantêm publicações e assinaturas e determinam quais assinantes devem recebê-las. O publicador conhece o PSPeer de atendimento, mas não precisa conhecer a lista de destinatários.
 
 O trabalho compreendeu preparação da base, modelagem, armazenamento local, integração por rádio simulado, sincronização, replicação, entrega, reconexão, geração de tráfego, observabilidade e avaliação. Uma revisão posterior acrescentou caminhos distribuídos em malha, escolha do PSPeer mais próximo, indisponibilidades temporárias de rádio, formação circular e métricas finais. Por último, foi incluída a média de saltos das mensagens de transporte.
 
-Este relatório consolida a documentação e o código presentes em `tarefa2`. Resultados históricos são identificados como tal. A avaliação v2 preservada corresponde a uma execução de 300 segundos simulados; ela não é confundida com a configuração atual nem com resultados de testes unitários. A elaboração deste documento não executou novamente a simulação de avaliação.
+Este relatório consolida a documentação e o código presentes em `tarefa2`. Resultados históricos são identificados como tal. A avaliação v2 preservada corresponde a uma execução de 300 segundos simulados; ela não é confundida com a configuração atual nem com resultados de testes unitários. A elaboração original deste documento não executou novamente a simulação de avaliação; a validação da revisão de alcance é registrada separadamente.
 
 ### 1.1. Fontes e precedência
 
@@ -53,7 +55,7 @@ Uma assinatura associa um assinante, um tópico e um conjunto de regiões aceita
 
 ### 2.4. Distribuição e revisão dos requisitos
 
-Os três PSPeers devem manter cópias completas dos tópicos e das assinaturas. Atualizações de assinaturas são transmitidas ao core sem retransmissão pelos receptores. O projeto também implementou um fluxo separado de replicação de publicações, necessário para disponibilizar histórico em diferentes peers.
+Os três PSPeers devem manter cópias completas dos tópicos e das assinaturas. Pela revisão da especificação de 02/12/2026, todas as comunicações têm alcance de até 30 m; atualizações de assinaturas e réplicas de publicações são retransmitidas pelos nós do core ao longo do perímetro. Perdas ainda podem impedir a convergência, pois não há confirmação ou reparação periódica.
 
 A versão inicial deixava as métricas em aberto e não exigia indisponibilidades periódicas. A v2 acrescentou:
 
@@ -154,17 +156,19 @@ Eventos de rádio com o mesmo timestamp podem ser processados em ordem diferente
 
 Foi acrescentada uma assinatura opcional ao `FetchEnvelope`. O peer aplica o filtro transportado pela própria consulta antes de responder. Assim, o FETCH também recupera um SUBSCRIBE perdido, sem uma rodada adicional de confirmação. A solução não implementa ordenação causal geral de múltiplas alterações de filtro em trânsito.
 
-### 5.5. Sincronização de um salto em um core maior que o alcance comum
+### 5.5. Sincronização por múltiplos saltos no perímetro
 
 O alcance comum é 30 m, enquanto o diâmetro do core é 58,5 m. Um broadcast comum não alcançaria necessariamente todos os peers.
 
-O projeto criou comandos específicos de SYNC e REPLICATE, atendidos pelo handler local de rádio com alcance de `CORE_DIAMETER + 1`, ou 59,5 m. Os receptores não retransmitem essas atualizações. O transporte endereçado e os anúncios de rotas continuam sujeitos ao alcance comum. Essa separação evita transformar toda a rede em comunicação direta irrestrita.
+Na versão anterior, SYNC/REPLICATE usavam alcance especial de 59,5 m. Essa exceção foi removida em 02/12/2026. O handler limita todo comando, inclusive mídias explicitamente fornecidas, a `min(alcance solicitado, COMM_RANGE, 30 m)`, preservando atraso e perdas. Vizinhos consecutivos estão a 20,008 m; os segundos vizinhos estão a 37,603 m. Portanto, as conexões entre nós do core passam pelos vizinhos do círculo.
+
+SYNC/REPLICATE usam `flood_id`, `source_id` original e contador de saltos. Cada nó do core aceita uma única cópia e retransmite enquanto o contador for menor que `PUBSUB_FLOOD_MAX_HOPS = 8`; a origem marca o identificador antes de enviar. PSPeers aplicam o conteúdo; nós comuns somente o retransmitem. Satélites não retransmitem esses pacotes. Há caminhos nos dois sentidos, sem ACK ou reparação periódica. A deduplicação ocupa memória proporcional aos floods vistos durante a execução.
 
 ### 5.6. Réplicas, conflitos e responsabilidade por push
 
 As assinaturas usam versões Lamport e desempate por ID do peer. Aplicar uma versão antiga ou repetida não deve substituir um estado mais novo nem reiniciar o consumo. A versão identifica também o peer responsável pela entrega push, evitando que todas as réplicas produzam indiscriminadamente a mesma entrega.
 
-As publicações são deduplicadas por `message_id`. Uma réplica nova é armazenada e pode gerar push para os assinantes sob responsabilidade local, mas não é novamente difundida. O histórico usa cópias profundas para impedir que alterações externas de payload contaminem o armazenamento.
+As publicações são deduplicadas por `message_id`. Uma réplica nova é armazenada e pode gerar push para os assinantes sob responsabilidade local, mas não origina um novo flood de aplicação. O transporte retransmite o flood original independentemente da aceitação no store. O histórico usa cópias profundas para impedir que alterações externas de payload contaminem o armazenamento.
 
 ### 5.7. Contornar falhas sem consultar um oráculo de rotas
 
@@ -230,7 +234,7 @@ O diagrama mostra responsabilidades, não objetos compartilhados entre nós. Cad
 | `satellite_client.py` | Integração Pub/Sub com a janela de contato do satélite |
 | `sensor_publications.py`, `core_publications.py` | Produção de publicações a partir de sensores e do core |
 | `dynamic_subscriptions.py` | Geração reproduzível de tópicos e filtros de assinatura |
-| `radio.py` | Alcance dos broadcasts especiais e falhas temporárias |
+| `radio.py` | Limite uniforme de 30 m e falhas temporárias |
 | `events.py`, `utils/common/logging_config.py` | Eventos estruturados e apresentação dos logs |
 | `utils/metrics/pubsub.py`, `metrics_observer.py` | Agregação, exportação e observação da recuperação |
 
@@ -259,7 +263,7 @@ Quando uma entrega endereçada fica sem rota utilizável, o transporte pode rete
 
 ### 6.5. Rotas e escolha de PSPeer
 
-Cada nó anuncia sua conectividade a cada 0,25 s. Cada par origem/sequência é retransmitido uma vez, ao contrário do SYNC/REPLICATE de aplicação. A BFS local produz caminhos completos em `_mesh_rt`; a interface `_rt` de satélites é preservada e enriquecida com caminhos.
+Cada nó anuncia sua conectividade a cada 0,25 s. Cada par origem/sequência é retransmitido uma vez. SYNC/REPLICATE também são retransmitidos, mas usam identificação e limite de saltos próprios. A BFS local produz caminhos completos em `_mesh_rt`; a interface `_rt` de satélites é preservada e enriquecida com caminhos.
 
 “Mais próximo” significa menor número de saltos, com desempate por ID. Para satélites, a escolha ocorre através do nó de docking selecionado, sem otimização entre todos os contatos físicos possíveis. Desconexões versionadas impedem a reutilização indevida de anúncios antigos de contato.
 
@@ -274,7 +278,8 @@ Cada nó anuncia sua conectividade a cada 0,25 s. Cada par origem/sequência é 
 | Altitude de voo | 15 m |
 | Raio do core | 29,25 m |
 | Rotação | 6 graus/s |
-| Alcance comum / SYNC-REPLICATE | 30 m / 59,5 m |
+| Alcance de todas as comunicações | até 30 m |
+| Limite de saltos de SYNC/REPLICATE | 8 |
 | Distância externa dos satélites | 90 m do centro |
 | Slots PSPeer | 0, 3 e 6 |
 | Geração dos sensores | A cada 4 s |
@@ -433,6 +438,8 @@ O relatório INFO mostra a média e a quantidade; `transport_hops` no JSON inclu
 `utils/metrics/stats.py` permanece responsável por uploads e entregas do tráfego legado entre satélites, latência, saltos e estatísticas de docking. Seus registros não são intercambiáveis com os de Pub/Sub. Misturar os dois coletores produziria denominadores e interpretações incorretos.
 
 ## 10. Resultados registrados
+
+Os resultados históricos desta seção e os experimentos de duração de 27/11/2026 antecedem o limite uniforme de 30 m. Eles não medem a nova propagação de SYNC/REPLICATE. O mapeamento da revisão e sua validação estão em `docs/impactos-range-30m.txt`; as novas métricas devem permanecer separadas das séries anteriores. A métrica `transport_hops` continua restrita a pacotes endereçados e não contabiliza o custo dos floods.
 
 ### 10.1. Cenário integrado da etapa 22 — histórico anterior à v2
 

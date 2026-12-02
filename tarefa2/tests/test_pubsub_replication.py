@@ -106,27 +106,29 @@ class PubSubReplicationTests(unittest.TestCase):
         nodes, radio, items = self.run_network()
         self.assertEqual([m.sender_id for m in nodes[4].deliveries], [1, 2, 0])
         self.assertEqual([m.publications for m in nodes[4].deliveries], [(items[0],)] * 3)
-        self.assertEqual([sender for sender, _ in radio.replicates], [0, 0])
+        self.assertEqual([sender for sender, p in radio.replicates if p['hops'] == 1], [0, 0])
+        self.assertEqual(len(radio.replicates), 10)
         for peer in nodes[:3]:
             self.assertEqual(peer.pspeer_service.fetch(4, 'T1'), (items[0],))
             # Replication stores even publications excluded by the current filter.
-            self.assertEqual(peer.pspeer_service._topics.get_history('T1'), items)
+            self.assertCountEqual(peer.pspeer_service._topics.get_history('T1'), items)
         for non_peer in nodes[3:]:
-            self.assertEqual(len(non_peer.replica_packets), 2)
+            self.assertGreaterEqual(len(non_peer.replica_packets), 2)
             self.assertFalse(hasattr(non_peer, 'pspeer_service'))
         self.assertTrue(any(packet['payload']['operation'] == 'FETCH' and packet['hops'] == 2
                             for packet, _ in nodes[3].transmissions))
 
-    def test_duplicate_radio_replicas_do_not_duplicate_history_or_rebroadcast(self):
+    def test_duplicate_radio_replicas_do_not_duplicate_history_or_floods(self):
         nodes, radio, items = self.run_network(duplicate=True)
-        self.assertEqual(len(radio.replicates), 2)
+        self.assertEqual(len(radio.replicates), 10)
         self.assertEqual(len(nodes[1].replica_packets), 4)
-        self.assertEqual(nodes[1].pspeer_service._topics.get_history('T1'), items)
+        self.assertCountEqual(nodes[1].pspeer_service._topics.get_history('T1'), items)
         self.assertEqual([m.publications for m in nodes[4].deliveries], [(items[0],)] * 3)
 
     def test_repeated_publish_at_another_peer_keeps_first_copy_without_new_broadcast(self):
         nodes, radio, items = self.run_network(second_ingress=True)
-        self.assertEqual([sender for sender, _ in radio.replicates], [0, 0])
+        self.assertEqual([sender for sender, p in radio.replicates if p['hops'] == 1], [0, 0])
+        self.assertEqual(len(radio.replicates), 10)
         self.assertEqual([m.publications for m in nodes[4].deliveries], [(items[0],)] * 3)
 
     def test_total_replication_loss_is_not_repaired_by_identical_publish(self):
@@ -135,11 +137,13 @@ class PubSubReplicationTests(unittest.TestCase):
         self.assertEqual([m.publications for m in nodes[4].deliveries], [(), (), (items[0],)])
         self.assertEqual(nodes[1].replica_packets, [])
 
-    def test_partial_loss_does_not_trigger_relay_from_other_replica(self):
+    def test_total_loss_at_one_receiver_is_not_repaired_by_relays(self):
         nodes, radio, items = self.run_network(lost_nodes=(2,))
-        self.assertEqual([sender for sender, _ in radio.replicates], [0, 0])
+        self.assertEqual(len(radio.replicates), 8)
         self.assertEqual([m.publications for m in nodes[4].deliveries], [(items[0],), (), (items[0],)])
 
     def test_replication_preserves_medium_delay(self):
         nodes, radio, items = self.run_network(delay=0.4)
-        self.assertEqual([m.publications for m in nodes[4].deliveries], [(), (items[0],), (items[0],)])
+        # Remote peers require two delayed hops (0.8 s), not a direct 0.4 s hop.
+        self.assertEqual([m.publications for m in nodes[4].deliveries], [(), (), (items[0],)])
+        self.assertCountEqual(nodes[1].pspeer_service._topics.get_history('T1'), items)

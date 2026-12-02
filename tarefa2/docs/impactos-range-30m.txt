@@ -1,0 +1,133 @@
+TAREFA 2 — REVISÃO DE ALCANCE E RETRANSMISSÃO (02/12/2026)
+
+Especificação: todas as comunicações, incluindo SYNC e REPLICATE, têm alcance
+máximo de 30 m. A comunicação entre nós do core deve percorrer o perímetro.
+
+IMPACTOS MAPEADOS E IMPLEMENTAÇÃO
+
+1. Rádio e configuração
+   Antes: SYNC/REPLICATE substituíam o alcance por 59,5 m.
+   Agora: PubSubCommunicationHandler limita qualquer comando a
+   min(alcance solicitado, COMM_RANGE, 30 m), inclusive unicast, broadcast comum
+   e mídia explicitamente fornecida. Alcances menores, perdas e atrasos são
+   preservados. PUBSUB_SYNC_RANGE foi removido de config.py e radio.py.
+   A biblioteca GrADyS-SIM não foi alterada.
+
+2. Geometria e conectividade
+   Nove nós, raio 29,25 m e espaçamento de 40 graus: distância entre adjacentes
+   20,008 m; segundos vizinhos 37,603 m; PSPeers separados por 120 graus 50,662 m.
+   Portanto, PSPeers não se ouvem diretamente e precisam de pelo menos três
+   saltos pelo core íntegro. Não há enlaces diagonais entre nós não adjacentes.
+   Isso decorre da geometria atual; mudar raio ou número de nós exige revalidar
+   essa propriedade. O rádio continua isotrópico, sem criar um modelo de obstáculos.
+
+3. Propagação de SYNC e REPLICATE
+   transport.py origina um flood por delta de assinatura ou publicação nova.
+   Todos os nós do core podem retransmitir, incluindo PSPeers intermediários.
+   A propagação é independente da descoberta de rotas e percorre os dois sentidos
+   do anel. Não depende de registro global de peers ou leitura do simulador.
+
+4. Controle de ciclos, duplicatas e alcance lógico
+   O cabeçalho inclui flood_id único (origem + sequência local), source_id
+   original e hops. A origem registra seu ID antes de enviar. Cada nó aceita
+   cada flood uma vez e retransmite somente abaixo de PUBSUB_FLOOD_MAX_HOPS=8.
+   O primeiro enlace usa hops=1; no oitavo enlace o destinatário ainda aplica
+   o conteúdo, mas não o encaminha. O limite cobre caminhos simples de nove nós.
+   Pacotes inválidos são rejeitados antes de ocupar o conjunto de IDs vistos.
+   Pacotes no formato antigo, sem flood_id/hops, não são aceitos pelo novo receptor.
+   A execução deve usar a mesma versão em todos os nós.
+
+5. Identidade, armazenamento e ordenação
+   Retransmissores preservam a origem PSPeer e o envelope, não se tornam novos
+   publicadores. Versões Lamport, desempate por ID, filtros e responsabilidade
+   por push permanecem válidos. Peers retransmitem mesmo se já tiverem a réplica
+   ou uma assinatura mais nova; isso não cria outra operação de aplicação.
+   Stores continuam deduplicando publicações por message_id. Caminhos diferentes
+   podem alterar a ordem de chegada; testes verificam conteúdo sem impor uma
+   ordem global inexistente. Clientes mantêm a deduplicação de entregas.
+
+6. Satélites e sensores
+   PubSubSatelliteMixin desabilita explicitamente a retransmissão desses floods.
+   Sensores não possuem o transporte Pub/Sub e ignoram esses pacotes.
+   Assim, satélites próximos de vários nós não viram atalhos entre lados do core.
+   Coleta, docking, movimento e requisições dos satélites continuam no rádio de 30 m.
+
+7. Roteamento endereçado
+   SUBSCRIBE/PUBLISH/FETCH/DELIVER e anúncios de enlaces já usavam o rádio comum.
+   A BFS, escolha do peer mais próximo, rotas SwCore e buffer de DELIVER foram
+   preservados. O novo teto físico também se aplica a esses comandos.
+   A retransmissão de floods é separada do encaminhamento endereçado.
+
+8. Falhas e convergência
+   Uma falha de nó comum deixa o caminho pelo outro sentido do anel disponível.
+   A propagação passa agora por esses nós sujeitos a falha, ao contrário do rádio
+   especial anterior. Partições, perdas em ambos os caminhos ou peer isolado
+   ainda podem impedir convergência. Não foram acrescentados ACK, retry periódico,
+   anti-entropia ou retransmissão de aplicação de PUBLISH já armazenado.
+   A recuperação observada de rotas/assinaturas não garante reparar toda réplica perdida.
+
+9. Custo e tempo
+   Um flood pode gerar até nove comandos de broadcast (origem e oito relays),
+   em vez de um comando de longo alcance. Recebimentos duplicados são descartados;
+   não causam nova aplicação ou propagação ilimitada. Atrasos e perdas se aplicam
+   a cada enlace. SYNC/REPLICATE podem demorar mais e chegar fora de ordem.
+   O conjunto de IDs vistos é mantido durante a execução, com memória proporcional
+   ao número de floods. O simulador não modela automaticamente contenção de canal
+   ou consumo de energia; custo adicional de comandos não mede esses fenômenos.
+
+10. Métricas e resultados anteriores
+    MDR, latência, ordem de entrega, recuperação e saltos podem mudar com a nova
+    propagação e a nova ordem de eventos. Suas definições não foram alteradas.
+    transport_hops continua medindo apenas pacotes endereçados recebidos no destino;
+    não inclui broadcasts nem os novos relays. Não deve ser usado como custo total.
+    As avaliações arquivadas e o lote de 27/11/2026 medem a regra antiga e ficam
+    preservados. Novos resultados devem ser identificados como cenário de 30 m.
+
+11. Testes e auditoria
+    Os testes de rádio SYNC/REPLICATE foram atualizados para exigir relays locais,
+    incluindo duplicatas, perda total/parcial e atraso acumulado por enlace.
+    test_pubsub_perimeter.py verifica o círculo de nove nós, convergência dos três
+    peers, ausência de diagonais, caminho alternativo durante falha, limite de
+    saltos, pacotes inválidos, deduplicação e bloqueio de retransmissão em satélite.
+    Testa também o teto de alcance para todos os comandos e mídias sobrescritas.
+    check_integrated_scenario.py agora inspeciona o alcance de cada tentativa e
+    exige adjacência dos enlaces possíveis entre nós do círculo em movimento.
+    Contagens in_range_links/perimeter_links são pares físicos elegíveis para
+    transmissão, não confirmações de recebimento na aplicação.
+
+12. Documentação
+    README.md, RELATORIO_FINAL.md e Roteiro-apresentacao.md refletem a regra nova.
+    Documentos de etapas anteriores e resultados históricos são preservados como
+    registros históricos, sem reescrever retrospectivamente as condições medidas.
+
+COMANDOS DE VERIFICAÇÃO (a partir de tarefa2)
+../.venv/Scripts/python.exe -B -m unittest discover -s tests
+../.venv/Scripts/python.exe -B tests/check_integrated_scenario.py
+
+Validação unitária: 172 testes aprovados.
+
+VALIDAÇÃO INTEGRADA CONCLUÍDA EM 02/12/2026
+
+Cenário real, 300 segundos simulados, sementes 2056, círculo/SwCore/PubSub.
+Resultado: INTEGRATED_SCENARIO_OK. Os três peers terminaram com históricos iguais
+(1.199 publicações armazenadas por peer) e 26 assinaturas iguais. Foram observados
+14 ciclos de cada satélite, 14.839 recebimentos únicos de aplicação e 7.628
+recebimentos históricos. O coletor observou 1.209 tentativas de publicação;
+esse denominador inclui tentativas que não chegaram aos stores.
+
+MDR: 77,254% (934/1.209 publicações integralmente entregues).
+Fora de ordem: 30,696% (4.555/14.839 recebimentos).
+Latência: média 14,627 s; p95 64,660 s; p99 113,870 s.
+Saltos endereçados: média 1,356; 11.489 amostras, excluindo floods.
+Recuperação: nove concluídas, nenhuma pendente; média 0,783 s; p95/p99 0,800 s.
+Auditoria física: 358.959 pares de transmissão dentro do alcance, dos quais
+262.460 entre nós adjacentes do perímetro; nenhuma violação do teto ou atalho.
+
+Métricas nativas completas, versões e hashes dos fontes:
+docs/avaliacao-range-30m-2026-12-02.json
+Log local da execução: .cache/range30-integrated.log
+Log local da suíte: .cache/range30-tests.log
+
+Esses números correspondem a uma execução, não à média de um lote. Não demonstram
+melhoria geral de MDR em relação aos experimentos anteriores, que usaram outra
+regra de rádio e outra ordem de eventos. As definições das métricas foram preservadas.

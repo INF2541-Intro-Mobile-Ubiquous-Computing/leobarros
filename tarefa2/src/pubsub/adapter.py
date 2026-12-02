@@ -129,7 +129,7 @@ class PubSubAdapterMixin:
             if inserted:
                 self._log_publication_stored(message.publication, source_id, replica=True)
                 self._push_publication(message.publication)
-            return  # Never re-broadcast a received replica, even when newly stored.
+            return  # Transport relays the original flood; application creates no new flood.
         elif isinstance(message, FetchEnvelope):
             if message.subscriber_id != source_id:
                 return

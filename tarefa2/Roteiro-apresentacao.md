@@ -1,5 +1,7 @@
 # **Roteiro de apresentação — Sistema Pub/Sub Distribuído para Enxames de UAVs**
 
+**Revisão de 02/12/2026:** a arquitetura usa alcance uniforme de até 30 m, com SYNC/REPLICATE retransmitidos pelo perímetro. As métricas dos slides abaixo são históricas, anteriores à revisão; não devem ser apresentadas como medições do novo cenário. A validação atual está em `docs/impactos-range-30m.txt`.
+
 **Duração sugerida:** 12–15 minutos\
 **Estrutura:** 11 slides principais + 2 slides de apoio\
 **Foco:** desafios, soluções adotadas, arquitetura final, resultados experimentais e interpretação das métricas.
@@ -58,11 +60,11 @@ PSPeers a 120°
 
 ## **30 m**
 
-Alcance comum
+Alcance máximo de todas as comunicações
 
-## **59,5 m**
+## **Até 8 saltos**
 
-SYNC / REPLICATE
+SYNC / REPLICATE retransmitidos pelo perímetro (revisão de 02/12/2026)
 
 ## **30 s**
 
@@ -76,7 +78,7 @@ Duração de cada falha
 
 Tempo simulado
 
-## **167**
+## **172**
 
 Testes aprovados
 

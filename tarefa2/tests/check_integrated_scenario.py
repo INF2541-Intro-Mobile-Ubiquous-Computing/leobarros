@@ -35,6 +35,20 @@ class EventObserver(logging.Handler):
 
 def check():
     simulations = []
+    radio_checks = Counter()
+
+    class AuditedRadio(main.PubSubCommunicationHandler):
+        def _transmit_message(self, message, source, destination, medium):
+            assert 0 < medium.transmission_range <= 30, 'Radio exceeded 30 m'
+            distance = math.dist(source.node.position, destination.node.position)
+            if distance <= medium.transmission_range:
+                radio_checks['in_range_links'] += 1
+                a = source.node.protocol_encapsulator.protocol
+                b = destination.node.protocol_encapsulator.protocol
+                if hasattr(a, 'circle_slot') and hasattr(b, 'circle_slot'):
+                    assert (a.circle_slot - b.circle_slot) % CORE_CIRCLE_NODES in (1, CORE_CIRCLE_NODES - 1), 'Core shortcut'
+                    radio_checks['perimeter_links'] += 1
+            return super()._transmit_message(message, source, destination, medium)
 
     class ObservedBuilder(SimulationBuilder):
         def build(self):
@@ -46,6 +60,7 @@ def check():
     logging.getLogger().addHandler(observer)
     try:
         with (patch.object(main, 'SimulationBuilder', ObservedBuilder),
+              patch.object(main, 'PubSubCommunicationHandler', AuditedRadio),
               patch('sys.argv', ['main', '--pubsub', '--no-viz'])):
             main.main()
     finally:
@@ -148,7 +163,8 @@ def check():
     traffic = {key: asdict(value) for key, value in sorted(stats._MESSAGES.items())}
     Path('.cache').mkdir(exist_ok=True)
     Path('.cache/stage22-traffic.json').write_text(json.dumps(traffic, sort_keys=True), encoding='utf-8')
-    summary = dict(peers=[p.provider.get_id() for p in peers], publications=len(histories[0]),
+    assert radio_checks['perimeter_links'] > 0, 'No perimeter links observed'
+    summary = dict(radio_checks=dict(radio_checks), peers=[p.provider.get_id() for p in peers], publications=len(histories[0]),
                    subscriptions=len(subscriptions[0]), received=sum(map(len, received.values())),
                    historical=sum(historical.values()),
                    satellite_cycles={s.sensor_origin_region: s._dock_count for s in satellites},

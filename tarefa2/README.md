@@ -196,20 +196,29 @@ history, filter changes, reproducibility and offline contacts.
 ### Subscription synchronization
 
 A changed client subscription triggers one SYNC broadcast containing only that
-delta. PSPeers apply newer versions; other core nodes discard it. Receivers do
-not forward or acknowledge it. Identical subscriptions at the same responsible
+delta. All core nodes relay the flood, and PSPeers apply newer versions. There
+is no application acknowledgment. Identical subscriptions at the same responsible
 peer cause no new send; rebinding to a different peer creates a new version.
 Per-subscription ordering uses `(Lamport version, sender ID)` to reject duplicates
 and delayed older updates and break concurrent ties deterministically. It does
 not establish wall-clock recency. Version zero is legacy data and is not applied.
 
-In Pub/Sub mode, the local `PubSubCommunicationHandler` uses
-`PUBSUB_SYNC_RANGE = CORE_DIAMETER + 1.0` (59.5 m) for SYNC and REPLICATE broadcasts,
-implementing the specification's core-wide radio assumption. Ordinary traffic
-retains `COMM_RANGE = 30.0`; configured radio loss and delay still apply to both.
-The installed simulator is unchanged. Broadcasts may physically reach nearby
-non-core nodes, which ignore this message type. No global application registry
-or hub relay participates in synchronization.
+Since the specification revision of 2026-12-02, `PubSubCommunicationHandler`
+caps **every** command at `min(requested_range, COMM_RANGE, 30.0)` meters,
+including SYNC/REPLICATE and explicit per-command media. Loss and delay are
+preserved. `PUBSUB_SYNC_RANGE` has been removed. With nine nodes on the 29.25 m
+radius circle, adjacent nodes are 20.008 m apart; second neighbors are 37.603 m
+apart. Therefore core traffic uses perimeter links, without diagonal shortcuts.
+
+SYNC and REPLICATE carry an original `source_id`, unique `flood_id` and `hops`.
+Each core node accepts a flood once and relays it if below
+`PUBSUB_FLOOD_MAX_HOPS = 8`. The origin marks its own ID before sending to prevent
+loops. Relays preserve the originating peer and payload, including when their
+local store already contains the publication or a newer subscription version.
+Only PSPeers apply the payload; satellites and sensors do not relay these floods.
+The two directions of the ring provide an alternate path around one unavailable
+core node. No global registry, central hub, ACK or periodic repair is introduced.
+The seen-ID set lasts for the run and grows with the number of floods.
 
 Lost updates leave replicas stale: there is no retry or repair, including when
 the same client filter is submitted again unchanged. Consumption is not
@@ -218,11 +227,12 @@ cover ordering, three replicas, duplicate packets, losses and radio isolation.
 
 ### Publication replication
 
-Under the policy confirmed for stage 15, a PSPeer accepting a new PUBLISH stores
-it and sends one REPLICATE broadcast to the other peers, separate from SYNC.
+A PSPeer accepting a new PUBLISH stores it and originates one REPLICATE flood
+to the other peers, separate from SYNC.
 `ReplicateEnvelope` identifies the sending peer while preserving the original
 publication (ID, topic, origin, timestamp and payload). Peers store received
-copies without re-broadcasting; other nodes discard them. Storage deduplicates
+copies without originating a new flood; transport relays the existing flood at
+all core nodes, including ordinary nodes. Storage deduplicates
 by `message_id`, retaining the first copy received at each peer, even if a later
 copy contains different data. Repeated PUBLISH of an existing ID sends no replica.
 
@@ -564,7 +574,7 @@ The collector is scoped to one run and never supplies data to routing.
 - **Transport hops:** mean number of radio hops per addressed Pub/Sub packet
   received at its destination, including control requests and data envelopes.
   Local dispatch counts as zero; duplicate packets, undelivered packets and
-  core-wide replication/synchronization broadcasts are excluded. Each retry
+  replication/synchronization floods (including their relays) are excluded. Each retry
   with a new transport ID is a separate message. This is a transport metric,
   not the cumulative publisher-to-subscriber path across multiple envelopes.
   JSON `transport_hops` includes count, mean, p95 and p99; no samples gives N/A/null.

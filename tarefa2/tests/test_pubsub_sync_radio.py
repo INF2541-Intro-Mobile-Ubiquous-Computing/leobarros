@@ -1,8 +1,7 @@
-"""Three real radio replicas beyond ordinary range, with losses and duplicates."""
+"""Three replicas connected by ordinary core relays, with losses and duplicates."""
 import json
 import logging
 import unittest
-from unittest.mock import patch
 
 from gradysim.protocol.messages.communication import BroadcastMessageCommand
 from gradysim.simulator.handler.communication import CommunicationMedium
@@ -19,7 +18,7 @@ import test_pubsub_transport as transport_tests
 class PubSubSyncRadioTests(unittest.TestCase):
     setUp = transport_tests.PubSubTransportTests.setUp
 
-    def run_network(self, failure=0, duplicate=False, sync_range=60):
+    def run_network(self, failure=0, duplicate=False, isolated=False):
         class Core(PubSubAdapterMixin, transport_tests.test_protocol(0, 0.3, False)):
             def initialize(self):
                 super().initialize()
@@ -66,15 +65,14 @@ class PubSubSyncRadioTests(unittest.TestCase):
         builder = SimulationBuilder(SimulationConfiguration(duration=0.8))
         # Peers 1/2 cannot hear peer 0 with the ordinary 30 m radio.
         for cls, position in [(Peer, (0, 0, 0)), (Peer, (50, 0, 0)),
-                              (Peer, (25, 40, 0)), (Core, (25, 0, 0))]:
+                              (Peer, (25, 40 if isolated else 25, 0)), (Core, (25, 0, 0))]:
             builder.add_node(cls, position)
         radio = RecordingRadio()
         builder.add_handler(TimerHandler())
         builder.add_handler(radio)
         simulation = builder.build()
         logging.getLogger().setLevel(logging.CRITICAL)
-        with patch('src.pubsub.radio.PUBSUB_SYNC_RANGE', sync_range):
-            simulation.start_simulation()
+        simulation.start_simulation()
         nodes = [simulation.get_node(i).protocol_encapsulator.protocol for i in range(4)]
         # Probe each independent store with the same local fixture; publications
         # are deliberately not replicated by stage 14.
@@ -82,18 +80,19 @@ class PubSubSyncRadioTests(unittest.TestCase):
             node.pspeer_service.publish(Publication('probe', 'T1', 0, 'N', 0, {}))
         return nodes, radio
 
-    def test_one_broadcast_reaches_three_replicas_and_non_peer_discards(self):
+    def test_one_flood_reaches_three_replicas_via_non_peer(self):
         nodes, radio = self.run_network()
-        self.assertEqual(len(radio.broadcasts), 1)  # identical SUBSCRIBE sends no delta
+        self.assertEqual(len(radio.broadcasts), 4)  # once per core; identical SUBSCRIBE sends no delta
+        self.assertEqual(len({json.loads(p)['flood_id'] for _, p in radio.broadcasts}), 1)
         self.assertEqual([len(n.pspeer_service.fetch(0, 'T1')) for n in nodes[:3]], [1, 1, 1])
-        self.assertEqual([n.sync_received for n in nodes], [0, 1, 1, 1])
+        self.assertEqual([n.sync_received for n in nodes], [1, 1, 1, 3])
         self.assertFalse(hasattr(nodes[3], 'pspeer_service'))
         self.assertEqual([len(n.ordinary) for n in nodes], [0, 0, 0, 1])
         self.assertTrue(all(not n.transmissions for n in nodes))
 
-    def test_duplicate_radio_sync_is_idempotent_without_repropagation(self):
+    def test_duplicate_radio_sync_is_idempotent_with_bounded_relay(self):
         nodes, radio = self.run_network(duplicate=True)
-        self.assertEqual(len(radio.broadcasts), 1)
+        self.assertEqual(len(radio.broadcasts), 4)
         self.assertEqual(nodes[1].sync_received, 2)
         self.assertEqual([len(n.pspeer_service.fetch(0, 'T1')) for n in nodes[:3]], [1, 1, 1])
 
@@ -103,8 +102,8 @@ class PubSubSyncRadioTests(unittest.TestCase):
         self.assertEqual([len(n.pspeer_service.fetch(0, 'T1')) for n in nodes[:3]], [1, 0, 0])
         self.assertEqual([n.sync_received for n in nodes], [0, 0, 0, 0])
 
-    def test_out_of_range_sync_is_not_relayed_by_nearby_core(self):
-        nodes, radio = self.run_network(sync_range=30)
-        self.assertEqual(len(radio.broadcasts), 1)
-        self.assertEqual([n.sync_received for n in nodes], [0, 0, 0, 1])
-        self.assertEqual([len(n.pspeer_service.fetch(0, 'T1')) for n in nodes[:3]], [1, 0, 0])
+    def test_relay_cannot_cross_a_gap_greater_than_30m(self):
+        nodes, radio = self.run_network(isolated=True)
+        self.assertEqual(len(radio.broadcasts), 3)
+        self.assertEqual([n.sync_received for n in nodes], [1, 1, 0, 2])
+        self.assertEqual([len(n.pspeer_service.fetch(0, 'T1')) for n in nodes[:3]], [1, 1, 0])

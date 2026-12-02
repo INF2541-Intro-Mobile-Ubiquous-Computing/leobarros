@@ -9,7 +9,7 @@ import logging
 
 from src.pubsub.models import Envelope, ReplicateEnvelope, SyncEnvelope, envelope_from_dict
 from src.pubsub.radio import ReplicateBroadcastCommand, SyncBroadcastCommand
-from utils.common.config import PUBSUB_TRANSPORT_MAX_HOPS
+from utils.common.config import PUBSUB_TRANSPORT_MAX_HOPS, PUBSUB_FLOOD_MAX_HOPS
 from utils.metrics.pubsub import observe
 
 
@@ -17,26 +17,68 @@ class PubSubTransportMixin:
     transport_msg_type = 'pubsub_core'
     sync_msg_type = 'pubsub_sync'
     replicate_msg_type = 'pubsub_replicate'
+    relay_pubsub_floods = True
+
+    def _broadcast_pubsub_flood(self, message, kind, command_type):
+        source = self.provider.get_id()
+        self._pubsub_flood_sequence += 1
+        flood_id = f'pubsub-flood:{source}:{self._pubsub_flood_sequence}'
+        self._pubsub_flood_seen.add(flood_id)
+        packet = dict(msg_type=kind, source_id=source, flood_id=flood_id,
+                      hops=1, payload=message.to_dict())
+        self.provider.send_communication_command(command_type(json.dumps(packet)))
+
+    def _receive_pubsub_flood(self, packet):
+        # Satellites must never bridge two perimeter nodes or apply peer floods.
+        if not self.relay_pubsub_floods:
+            return
+        kind = packet['msg_type']
+        envelope_type, command_type = ((SyncEnvelope, SyncBroadcastCommand)
+                                      if kind == self.sync_msg_type else
+                                      (ReplicateEnvelope, ReplicateBroadcastCommand))
+        try:
+            source, hops, flood_id = packet['source_id'], packet['hops'], packet['flood_id']
+            envelope = envelope_from_dict(packet['payload'])
+            if (type(source) is not int or source < 0
+                    or type(hops) is not int or not 1 <= hops <= PUBSUB_FLOOD_MAX_HOPS
+                    or not isinstance(flood_id, str) or not flood_id
+                    or not isinstance(envelope, envelope_type) or envelope.sender_id != source
+                    or (isinstance(envelope, SyncEnvelope) and envelope.version <= 0)):
+                return
+        except (KeyError, TypeError, ValueError):
+            logging.debug('Discarding malformed Pub/Sub flood')
+            return
+        if flood_id in self._pubsub_flood_seen:
+            return
+        self._pubsub_flood_seen.add(flood_id)
+        # Relaying is independent of application storage/version acceptance.
+        # A peer with an existing replica must still carry the flood onward.
+        if hops < PUBSUB_FLOOD_MAX_HOPS:
+            outgoing = dict(packet, hops=hops + 1)
+            self.provider.send_communication_command(command_type(json.dumps(outgoing)))
+            logging.debug('[PUBSUB_FLOOD_RELAY] node=%s source=%s id=%s hops=%s',
+                          self.provider.get_id(), source, flood_id, hops + 1)
+        self.handle_pubsub(envelope, source)
 
     def broadcast_pubsub_replication(self, message: ReplicateEnvelope) -> None:
-        """Send one copy to the core; receivers do not forward or acknowledge."""
+        """Originate one bounded flood; core receivers relay without ACK."""
         source = self.provider.get_id()
-        packet = dict(msg_type=self.replicate_msg_type, source_id=source, payload=message.to_dict())
-        self.provider.send_communication_command(ReplicateBroadcastCommand(json.dumps(packet)))
+        self._broadcast_pubsub_flood(message, self.replicate_msg_type, ReplicateBroadcastCommand)
         logging.info("[PUBLICATION_BROADCAST] PSPEER %s broadcast message '%s' for replication by other PSPEERs.",
                      source, message.publication.message_id)
 
     def broadcast_pubsub_sync(self, message: SyncEnvelope) -> None:
-        """Send one core-wide SYNC; receivers never forward this packet."""
+        """Originate a versioned SYNC flood over the ordinary local radio."""
         source = self.provider.get_id()
-        packet = dict(msg_type=self.sync_msg_type, source_id=source, payload=message.to_dict())
-        self.provider.send_communication_command(SyncBroadcastCommand(json.dumps(packet)))
+        self._broadcast_pubsub_flood(message, self.sync_msg_type, SyncBroadcastCommand)
         logging.info('[SUBSCRIPTION_BROADCAST] PSPEER %s broadcast %s subscription update(s) to other PSPEERs.',
                      source, len(message.subscriptions))
 
     def initialize(self) -> None:
         super().initialize()
         self._pubsub_sequence = 0
+        self._pubsub_flood_sequence = 0
+        self._pubsub_flood_seen: set[str] = set()
         self._pubsub_seen: set[str] = set()
         self._pubsub_delivery_state = {}  # transport ID: pending or submitted (never received)
 
@@ -136,27 +178,8 @@ class PubSubTransportMixin:
             packet = json.loads(message)
         except json.JSONDecodeError:
             return super().handle_packet(message)
-        if isinstance(packet, dict) and packet.get('msg_type') == self.replicate_msg_type:
-            try:
-                envelope = envelope_from_dict(packet['payload'])
-                source = packet['source_id']
-                if (type(source) is int and source >= 0
-                        and isinstance(envelope, ReplicateEnvelope)
-                        and envelope.sender_id == source):
-                    self.handle_pubsub(envelope, source)
-            except (KeyError, TypeError, ValueError):
-                logging.debug('Discarding malformed Pub/Sub replication packet')
-            return
-        if isinstance(packet, dict) and packet.get('msg_type') == self.sync_msg_type:
-            try:
-                envelope = envelope_from_dict(packet['payload'])
-                source = packet['source_id']
-                if (type(source) is int and source >= 0
-                        and isinstance(envelope, SyncEnvelope)
-                        and envelope.sender_id == source and envelope.version > 0):
-                    self.handle_pubsub(envelope, source)
-            except (KeyError, TypeError, ValueError):
-                logging.debug('Discarding malformed Pub/Sub SYNC packet')
+        if isinstance(packet, dict) and packet.get('msg_type') in (self.sync_msg_type, self.replicate_msg_type):
+            self._receive_pubsub_flood(packet)
             return
         if not isinstance(packet, dict) or packet.get('msg_type') != self.transport_msg_type:
             return super().handle_packet(message)

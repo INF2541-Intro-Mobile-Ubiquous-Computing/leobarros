@@ -11,6 +11,8 @@ from utils.common.config import PUBSUB_TRANSPORT_MAX_HOPS
 
 
 class PubSubSatelliteMixin(PubSubAdapterMixin, PubSubTransportMixin):
+    relay_pubsub_floods = False
+
     def handle_packet(self, message: str) -> None:
         try:
             packet = json.loads(message)

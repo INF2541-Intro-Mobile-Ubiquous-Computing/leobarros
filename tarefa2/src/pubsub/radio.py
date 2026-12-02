@@ -1,4 +1,4 @@
-"""Local simulator extension: peer broadcasts use the core-wide medium."""
+"""Range-limited radio with temporary node outages, shared by all packet types."""
 from dataclasses import replace
 import logging
 import math
@@ -7,7 +7,7 @@ import random
 from gradysim.protocol.messages.communication import BroadcastMessageCommand
 from gradysim.simulator.handler.communication import CommunicationHandler, CommunicationDestination
 
-from utils.common.config import (PUBSUB_SYNC_RANGE, PUBSUB_FAILURE_INTERVAL,
+from utils.common.config import (COMM_RANGE, PUBSUB_FAILURE_INTERVAL,
                                  PUBSUB_FAILURE_DURATION, PUBSUB_FAILURE_SEED)
 
 
@@ -26,7 +26,7 @@ class OutageDestination(CommunicationDestination):
 
 
 class SyncBroadcastCommand(BroadcastMessageCommand):
-    """One radio broadcast, with no forwarding, retry or application ACK."""
+    """One local SYNC hop; transport handles bounded core flooding."""
 
 
 class ReplicateBroadcastCommand(BroadcastMessageCommand):
@@ -87,8 +87,8 @@ class PubSubCommunicationHandler(CommunicationHandler):
         if self.is_unavailable(sender.id):
             logging.debug('[RADIO_DROP] sender=%s unavailable', sender.id)
             return
-        if isinstance(command, (SyncBroadcastCommand, ReplicateBroadcastCommand)):
-            # Preserve the configured delay and loss model; change only range.
-            medium = replace(medium if medium is not None else self.default_medium,
-                             transmission_range=PUBSUB_SYNC_RANGE)
+        # No command, including explicit per-command media, can bypass the cap.
+        # Preserve a shorter requested range, delay and loss characteristics.
+        medium = medium if medium is not None else self.default_medium
+        medium = replace(medium, transmission_range=min(medium.transmission_range, COMM_RANGE, 30.0))
         return super().handle_command(command, sender, medium)
