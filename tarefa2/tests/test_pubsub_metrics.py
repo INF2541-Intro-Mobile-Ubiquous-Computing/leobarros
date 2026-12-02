@@ -56,7 +56,17 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(m.summary()['out_of_order_percent'], 25)
         self.assertEqual(distribution(list(range(1, 101))), dict(count=100, mean=50.5, p95=95, p99=99))
 
-    def test_run_scope_cleanup_and_four_info_lines_with_empty_data(self):
+    def test_transport_hops_report_and_export(self):
+        m = PubSubMetrics()
+        for hops in (0, 1, 2, 3):
+            m.transport_delivery(hops)
+        with tempfile.TemporaryDirectory() as folder, self.assertLogs(level='INFO') as log:
+            result = m.report(str(Path(folder) / 'result.json'))
+            self.assertEqual(json.loads((Path(folder) / 'result.json').read_text()), result)
+        self.assertEqual(result['transport_hops'], dict(count=4, mean=1.5, p95=3, p99=3))
+        self.assertTrue(any('Transport hops: mean=1.500' in line for line in log.output))
+
+    def test_run_scope_cleanup_and_five_info_lines_with_empty_data(self):
         m = PubSubMetrics()
         with self.assertRaises(RuntimeError):
             with collecting(m):
@@ -67,7 +77,9 @@ class MetricsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, self.assertLogs(level='INFO') as log:
             result = PubSubMetrics().report(str(Path(folder) / 'result.json'))
             self.assertEqual(json.loads((Path(folder) / 'result.json').read_text()), result)
-        self.assertEqual(len(log.output), 4)
+        self.assertEqual(len(log.output), 5)
+        self.assertIsNone(result['transport_hops']['mean'])
+        self.assertTrue(any('Transport hops: mean=N/A' in line for line in log.output))
         self.assertIsNone(result['mdr_percent'])
         self.assertIsNone(result['recovery_seconds']['mean'])
 

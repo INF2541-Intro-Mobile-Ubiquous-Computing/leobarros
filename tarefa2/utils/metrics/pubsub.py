@@ -44,6 +44,11 @@ class PubSubMetrics:
         self.latencies = []
         self.out_of_order = 0
         self.recoveries = []
+        self.transport_hops = []
+
+    def transport_delivery(self, hops):
+        """Observe a unique addressed transport packet reaching its destination."""
+        self.transport_hops.append(hops)
 
     def subscription(self, subscription):
         self.subscriptions[subscription.subscriber_id, subscription.topic] = subscription
@@ -85,6 +90,7 @@ class PubSubMetrics:
                     deliveries=len(self.receipts), out_of_order=self.out_of_order,
                     out_of_order_percent=100 * self.out_of_order / len(self.receipts) if self.receipts else None,
                     latency_seconds=distribution(self.latencies),
+                    transport_hops=distribution(self.transport_hops),
                     recovery_seconds=distribution(recovered),
                     outages=len(self.recoveries), affected_outages=len(affected),
                     unresolved_outages=sum(r.get('recovered_at') is None for r in affected),
@@ -106,6 +112,9 @@ class PubSubMetrics:
         logging.info('[PUBSUB METRICS] End-to-end latency: mean=%s s, p95=%s s, p99=%s s (%s deliveries).',
                      fmt(latency['mean']), fmt(latency['p95']), fmt(latency['p99']), latency['count'])
         recovery = result['recovery_seconds']
+        hops = result['transport_hops']
+        logging.info('[PUBSUB METRICS] Transport hops: mean=%s (%s addressed messages received; local dispatch = 0 hops).',
+                     fmt(hops['mean']), hops['count'])
         logging.info('[PUBSUB METRICS] Route and subscription recovery: mean=%s s, p95=%s s, p99=%s s; %s recovered, %s unresolved, %s without affected delivery paths (sampling 0.05 s).',
                      fmt(recovery['mean']), fmt(recovery['p95']), fmt(recovery['p99']), recovery['count'],
                      result['unresolved_outages'], result['unaffected_outages'])

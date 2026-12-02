@@ -541,7 +541,7 @@ with nearest-peer routes, faults, replication, filtering and satellite history.
 
 ### Final Pub/Sub metrics
 
-Every completed Pub/Sub run prints four `[PUBSUB METRICS]` lines at INFO and
+Every completed Pub/Sub run prints five `[PUBSUB METRICS]` lines at INFO and
 writes `.cache/pubsub-metrics.json`. Collection is independent of log verbosity;
 WARNING/ERROR suppress the INFO report but do not disable measurement/export.
 The collector is scoped to one run and never supplies data to routing.
@@ -561,6 +561,13 @@ The collector is scoped to one run and never supplies data to routing.
   simulated seconds, per message/subscriber. Sensor collection before that first
   attempt is excluded. Retries and duplicates do not reset the clock. Reports
   mean, p95 and p99; percentiles use nearest rank. Missing samples are N/A/null.
+- **Transport hops:** mean number of radio hops per addressed Pub/Sub packet
+  received at its destination, including control requests and data envelopes.
+  Local dispatch counts as zero; duplicate packets, undelivered packets and
+  core-wide replication/synchronization broadcasts are excluded. Each retry
+  with a new transport ID is a separate message. This is a transport metric,
+  not the cumulative publisher-to-subscriber path across multiple envelopes.
+  JSON `transport_hops` includes count, mean, p95 and p99; no samples gives N/A/null.
 - **Recovery:** a read-only observer samples every 0.05 s. For each outage it
   freezes previously reachable peer-to-subscriber paths traversing the failed
   relay (not paths whose endpoint failed). Recovery is the first sample where

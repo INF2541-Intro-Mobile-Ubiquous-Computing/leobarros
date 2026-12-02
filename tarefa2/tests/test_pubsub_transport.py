@@ -15,6 +15,7 @@ from src.pubsub.models import FetchEnvelope
 from src.pubsub.transport import PubSubTransportMixin
 from src.swcore_mixin import SWCoreMixin
 from src.uav import make_core_hub, make_core_rim
+from utils.metrics.pubsub import PubSubMetrics, collecting
 
 
 def test_protocol(destination, send_at, repeat):
@@ -99,6 +100,16 @@ class PubSubTransportTests(unittest.TestCase):
         self.assertEqual(hub.transmissions[0][1], 2)
         self.assertEqual(hub.transmissions[0][0]['hops'], 2)
         self.assertEqual(destination.transmissions, [])
+
+    def test_metrics_count_only_destination_receipts_without_duplicates(self):
+        for options, expected in (({}, [2]), ({'destination': 1}, [1]),
+                                  ({'destination': 0}, [0]), ({'repeat': True}, [2]),
+                                  ({'send_at': 0}, []), ({'destination': 99}, [])):
+            with self.subTest(options=options):
+                metrics = PubSubMetrics()
+                with collecting(metrics):
+                    self.run_network(**options)
+                self.assertEqual(metrics.transport_hops, expected)
 
     def test_direct_neighbor_delivery_takes_one_hop(self):
         source, hub, other = self.run_network(destination=1)

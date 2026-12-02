@@ -1,0 +1,73 @@
+TAREFA 2 — EXPERIMENTOS DE DURAÇÃO (27/11/2026)
+
+Execuções concluídas: 12. Melhor duração observada por MDR médio: 1200 s (92.537%).
+Resultado exploratório restrito às durações e sementes testadas.
+
+MÉTODO
+Cenário real de src.main: Pub/Sub, circle, SwCore, sem visualização.
+Cada execução usa um processo novo. Apenas duração, sementes Pub/Sub e de falhas,
+velocidade de execução e nível de log são substituídos em memória.
+REAL_TIME=False remove a espera de relógio; as unidades continuam sendo segundos simulados.
+Tráfego, mobilidade, sensores, alcance, buffers e intervalos seguem config-usada.py.txt.
+As mesmas sementes são pareadas entre durações; não são repetições idênticas.
+PUBSUB_SEED e PUBSUB_FAILURE_SEED variam juntas. RANDOM_SEED e SENSOR_SEED ficam em 2056.
+PYTHONHASHSEED=0. Código e configuração originais não são editados pelo executor.
+Hashes SHA-256 dos fontes, versões e horários UTC constam no JSON consolidado.
+
+MDR = 100 * publicações integralmente entregues / publicações elegíveis.
+Elegibilidade inclui novas assinaturas que solicitam histórico durante a execução.
+Publicação sem assinantes é excluída. Uma entrega individual não basta para completar uma publicação.
+Publicações e assinaturas continuam até o corte: não há período extra de drenagem.
+Alongar a simulação altera também a carga e o conjunto de destinatários esperados.
+
+CONSOLIDAÇÃO POR DURAÇÃO
+Duração(s) | N | MDR médio(%) | Desvio amostral(pp) | Mínimo(%) | Máximo(%) | MDR agrupado(%)
+150 | 3 | 36.337 | 13.899 | 27.939 | 52.381 | 36.338
+300 | 3 | 59.857 | 7.470 | 52.801 | 67.681 | 59.863
+600 | 3 | 84.669 | 1.746 | 82.743 | 86.147 | 84.674
+1200 | 3 | 92.537 | 2.281 | 91.045 | 95.164 | 92.535
+
+MDR médio: média aritmética das execuções; MDR agrupado: razão das somas.
+Desvio entre sementes é descritivo, não intervalo de confiança.
+
+MÉTRICAS POR EXECUÇÃO
+Duração | Semente | Publicações | Elegíveis | Completas | MDR(%) | Entregas | Fora de ordem(%) | Latência média/p95/p99(s) | Hops média/p95/p99 | Recuperação média/p95/p99(s) | Falhas/recuperadas/não resolvidas | Tempo real(s)
+150 | 2056 | 589 | 589 | 169 | 28.693 | 6509 | 31.433 | 10.125/48.100/84.490 | 1.183/4.000/6.000 | 0.787/0.800/0.800 | 4/4/0 | 23.94
+150 | 2057 | 587 | 587 | 164 | 27.939 | 6622 | 32.135 | 10.406/48.100/76.640 | 1.114/4.000/5.000 | 0.875/1.250/1.250 | 5/4/1 | 25.56
+150 | 2058 | 588 | 588 | 308 | 52.381 | 6971 | 32.176 | 10.612/50.170/100.170 | 1.288/5.000/5.000 | 0.775/0.800/0.800 | 4/4/0 | 23.07
+300 | 2056 | 1210 | 1210 | 715 | 59.091 | 14346 | 32.936 | 13.158/63.360/108.190 | 1.252/5.000/5.000 | 0.794/0.800/0.800 | 9/9/0 | 51.64
+300 | 2057 | 1214 | 1214 | 641 | 52.801 | 14347 | 33.896 | 13.129/62.590/110.800 | 1.233/4.000/6.000 | 0.828/1.250/1.250 | 9/9/0 | 47.65
+300 | 2058 | 1216 | 1216 | 823 | 67.681 | 14720 | 33.485 | 13.488/64.680/129.310 | 1.357/5.000/5.000 | 0.789/0.850/0.850 | 9/9/0 | 47.26
+600 | 2056 | 2457 | 2457 | 2033 | 82.743 | 30723 | 34.499 | 17.645/84.500/150.430 | 1.323/5.000/6.000 | 0.782/0.800/0.800 | 19/19/0 | 106.81
+600 | 2057 | 2476 | 2476 | 2133 | 86.147 | 31109 | 34.562 | 17.842/85.010/160.010 | 1.285/5.000/5.000 | 1.982/21.600/21.600 | 19/19/0 | 104.21
+600 | 2058 | 2466 | 2466 | 2099 | 85.118 | 30832 | 34.231 | 14.651/64.990/130.630 | 1.331/5.000/5.000 | 0.782/0.850/0.850 | 19/19/0 | 97.09
+1200 | 2056 | 4932 | 4932 | 4508 | 91.403 | 62623 | 35.011 | 17.291/83.210/149.770 | 1.318/5.000/5.000 | 2.708/32.900/42.750 | 40/39/1 | 231.60
+1200 | 2057 | 4936 | 4936 | 4494 | 91.045 | 62716 | 34.286 | 16.791/77.070/146.540 | 1.300/5.000/6.000 | 4.069/21.950/85.300 | 39/39/0 | 232.94
+1200 | 2058 | 4921 | 4921 | 4683 | 95.164 | 62941 | 34.833 | 15.121/65.950/129.320 | 1.363/5.000/5.000 | 0.818/1.300/1.300 | 40/39/1 | 240.58
+
+INTERPRETAÇÃO
+A melhor média difere da referência de 300 s em +32.680 pontos percentuais.
+Semente 2056: 300 s = 59.091%; 1200 s = 91.403%; diferença = +32.312 pp.
+Semente 2057: 300 s = 52.801%; 1200 s = 91.045%; diferença = +38.245 pp.
+Semente 2058: 300 s = 67.681%; 1200 s = 95.164%; diferença = +27.483 pp.
+A média de MDR cresceu em todas as durações testadas.
+Para priorizar MDR neste cenário, usar 1200 s como duração de avaliação entre as opções ensaiadas, considerando o maior custo de execução.
+Recuperações pendentes no encerramento (início da falha / corte da simulação):
+  Semente 2057: 150 / 150 s; fim previsto da indisponibilidade 151 s.
+  Semente 2056: 1200 / 1200 s; fim previsto da indisponibilidade 1201 s.
+  Semente 2058: 1200 / 1200 s; fim previsto da indisponibilidade 1201 s.
+Falhas iniciadas no próprio corte não dispõem de janela para observar recuperação.
+A inclusão de eventos no instante exato do corte pode variar com a ordem dos eventos.
+A melhor duração é a melhor entre as testadas; não demonstra um ótimo global.
+Três sementes por duração não permitem afirmar significância estatística ou garantia universal.
+Latência e hops descrevem somente entregas observadas; não incluem perdas como valores infinitos.
+Recuperação mede rotas e sincronização de assinaturas, não confirmação fim a fim.
+Percentis são os nativos de cada execução; não foram promediados como percentis globais.
+A avaliação histórica de 59,091% é uma execução arquivada; a referência deste lote é a nova média de 300 s.
+
+REPRODUÇÃO (a partir de tarefa2; destino deve ser novo)
+../.venv/Scripts/python.exe -B tests/run_duration_experiments.py --durations 150 300 600 1200 --seeds 2056 2057 2058 --output docs/novo-experimento
+
+Arquivos duration-*_seed-*.json: métricas nativas completas, incluindo cada falha.
+resultados-consolidados.json: todas as execuções, agregados e proveniência.
+Validação: término sem erro, contagens coerentes, latências contadas por entrega e MDR recalculado.

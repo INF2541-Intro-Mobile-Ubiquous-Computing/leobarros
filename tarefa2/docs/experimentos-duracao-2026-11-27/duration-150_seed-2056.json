@@ -1,0 +1,163 @@
+{
+  "publications": 589,
+  "eligible_publications": 589,
+  "no_subscribers": 0,
+  "fully_delivered": 169,
+  "mdr_percent": 28.69269949066214,
+  "deliveries": 6509,
+  "out_of_order": 2046,
+  "out_of_order_percent": 31.433399907819943,
+  "latency_seconds": {
+    "count": 6509,
+    "mean": 10.124556767552898,
+    "p95": 48.099999999998005,
+    "p99": 84.49000000002091
+  },
+  "transport_hops": {
+    "count": 5544,
+    "mean": 1.1827200577200576,
+    "p95": 4,
+    "p99": 6
+  },
+  "recovery_seconds": {
+    "count": 4,
+    "mean": 0.7874999999999988,
+    "p95": 0.8000000000000007,
+    "p99": 0.8000000000000007
+  },
+  "outages": 4,
+  "affected_outages": 4,
+  "unresolved_outages": 0,
+  "unaffected_outages": 0,
+  "recovery_sampling_seconds": 0.05,
+  "recovery_details": [
+    {
+      "node": 20,
+      "start": 30.0,
+      "end": 31.0,
+      "pairs": [
+        [
+          13,
+          18
+        ],
+        [
+          13,
+          19
+        ],
+        [
+          19,
+          13
+        ],
+        [
+          19,
+          14
+        ],
+        [
+          19,
+          21
+        ],
+        [
+          19,
+          23
+        ]
+      ],
+      "route_recovered_at": 30.8,
+      "recovered_at": 30.8
+    },
+    {
+      "node": 21,
+      "start": 60.0,
+      "end": 61.0,
+      "pairs": [
+        [
+          13,
+          18
+        ],
+        [
+          13,
+          19
+        ],
+        [
+          13,
+          20
+        ],
+        [
+          13,
+          25
+        ],
+        [
+          19,
+          13
+        ],
+        [
+          19,
+          14
+        ]
+      ],
+      "route_recovered_at": 60.8,
+      "recovered_at": 60.8
+    },
+    {
+      "node": 20,
+      "start": 90.0,
+      "end": 91.0,
+      "pairs": [
+        [
+          13,
+          18
+        ],
+        [
+          13,
+          19
+        ],
+        [
+          19,
+          13
+        ],
+        [
+          19,
+          14
+        ],
+        [
+          19,
+          21
+        ]
+      ],
+      "route_recovered_at": 90.8,
+      "recovered_at": 90.8
+    },
+    {
+      "node": 17,
+      "start": 120.0,
+      "end": 121.0,
+      "pairs": [
+        [
+          16,
+          18
+        ],
+        [
+          16,
+          19
+        ],
+        [
+          16,
+          20
+        ],
+        [
+          16,
+          24
+        ],
+        [
+          19,
+          15
+        ],
+        [
+          19,
+          16
+        ]
+      ],
+      "route_recovered_at": 120.75,
+      "recovered_at": 120.75
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import logging
 from src.pubsub.models import Envelope, ReplicateEnvelope, SyncEnvelope, envelope_from_dict
 from src.pubsub.radio import ReplicateBroadcastCommand, SyncBroadcastCommand
 from utils.common.config import PUBSUB_TRANSPORT_MAX_HOPS
+from utils.metrics.pubsub import observe
 
 
 class PubSubTransportMixin:
@@ -83,6 +84,7 @@ class PubSubTransportMixin:
                       hops=0, payload=payload)
         self._pubsub_seen.add(packet['transport_id'])
         if destination == source:
+            observe('transport_delivery', 0)
             self.handle_pubsub(envelope_from_dict(payload), source)
             return True
         return self._forward_pubsub(packet)
@@ -177,6 +179,7 @@ class PubSubTransportMixin:
             return
         self._pubsub_seen.add(transport_id)
         if packet['destination'] == self.provider.get_id():
+            observe('transport_delivery', packet['hops'])
             self.handle_pubsub(envelope, packet['source_id'])
         else:
             self._forward_pubsub(packet)
