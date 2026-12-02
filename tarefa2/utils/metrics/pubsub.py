@@ -42,9 +42,18 @@ class PubSubMetrics:
         self.receipts = set()
         self.latest_order = {}
         self.latencies = []
+        self.core_nodes = set()
         self.out_of_order = 0
+        self.out_of_order_deliveries = 0
         self.recoveries = []
         self.transport_hops = []
+
+    def node_role(self, node_id, is_core):
+        """Register endpoint roles for core-to-core ordering measurements only."""
+        if is_core:
+            self.core_nodes.add(node_id)
+        else:
+            self.core_nodes.discard(node_id)
 
     def transport_delivery(self, hops):
         """Observe a unique addressed transport packet reaching its destination."""
@@ -73,10 +82,14 @@ class PubSubMetrics:
         self.receipts.add(key)
         record['delivered'].add(subscriber)
         self.latencies.append(now - record['inserted'])
-        stream = (subscriber, publication.origin_id, publication.topic)
-        previous = self.latest_order.get(stream, -1)
-        self.out_of_order += record['order'] < previous
-        self.latest_order[stream] = max(previous, record['order'])
+        # Keep all receipts for MDR and latency. Only ordering is core-to-core;
+        # the origin is the publisher, not the PSPeer forwarding the delivery.
+        if subscriber in self.core_nodes and publication.origin_id in self.core_nodes:
+            self.out_of_order_deliveries += 1
+            stream = (subscriber, publication.origin_id, publication.topic)
+            previous = self.latest_order.get(stream, -1)
+            self.out_of_order += record['order'] < previous
+            self.latest_order[stream] = max(previous, record['order'])
 
     def summary(self):
         eligible = [r for r in self.publications.values() if r['expected']]
@@ -88,7 +101,10 @@ class PubSubMetrics:
                     no_subscribers=len(self.publications) - len(eligible), fully_delivered=complete,
                     mdr_percent=100 * complete / len(eligible) if eligible else None,
                     deliveries=len(self.receipts), out_of_order=self.out_of_order,
-                    out_of_order_percent=100 * self.out_of_order / len(self.receipts) if self.receipts else None,
+                    out_of_order_scope='core_to_core',
+                    out_of_order_deliveries=self.out_of_order_deliveries,
+                    out_of_order_percent=(100 * self.out_of_order / self.out_of_order_deliveries
+                                          if self.out_of_order_deliveries else None),
                     latency_seconds=distribution(self.latencies),
                     transport_hops=distribution(self.transport_hops),
                     recovery_seconds=distribution(recovered),
@@ -106,8 +122,8 @@ class PubSubMetrics:
             return 'N/A' if value is None else f'{value:.3f}'
         logging.info('[PUBSUB METRICS] MDR: %s%% (%s/%s publications reached all eligible subscribers; %s without subscribers excluded).',
                      fmt(result['mdr_percent']), result['fully_delivered'], result['eligible_publications'], result['no_subscribers'])
-        logging.info('[PUBSUB METRICS] Out-of-order delivery: %s%% (%s/%s deliveries; per publisher/topic).',
-                     fmt(result['out_of_order_percent']), self.out_of_order, len(self.receipts))
+        logging.info('[PUBSUB METRICS] Out-of-order delivery: %s%% (%s/%s core-to-core deliveries; per publisher/topic).',
+                     fmt(result['out_of_order_percent']), self.out_of_order, self.out_of_order_deliveries)
         latency = result['latency_seconds']
         logging.info('[PUBSUB METRICS] End-to-end latency: mean=%s s, p95=%s s, p99=%s s (%s deliveries).',
                      fmt(latency['mean']), fmt(latency['p95']), fmt(latency['p99']), latency['count'])

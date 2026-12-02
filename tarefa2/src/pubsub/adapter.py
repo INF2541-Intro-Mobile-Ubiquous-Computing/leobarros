@@ -13,6 +13,9 @@ from utils.metrics.pubsub import observe
 class PubSubAdapterMixin:
     def initialize(self) -> None:
         super().initialize()
+        # Shared by core clients/PSPeers and satellites; classify the endpoint,
+        # independently of which peer later transports its publications.
+        observe('node_role', self.provider.get_id(), not hasattr(self, 'sensor_origin_region'))
         self.selected_pspeer = None
         self._client_subscriptions = {}
         self._received_ids = {}  # per topic; retained across reconnects and peer changes

@@ -47,6 +47,8 @@ class MetricsTests(unittest.TestCase):
 
     def test_order_is_per_publisher_topic_and_receiving_subscriber(self):
         m = PubSubMetrics()
+        for node in (1, 2, 3, 9):
+            m.node_role(node, True)
         messages = [publication('a'), publication('b'), publication('c', origin=9)]
         for i, message in enumerate(messages):
             m.publication(message, i)
